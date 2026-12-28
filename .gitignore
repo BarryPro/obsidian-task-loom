@@ -1,0 +1,16 @@
+# Editor
+.vscode
+.idea
+*.iml
+
+# Dependencies and build output
+node_modules
+main.js
+*.map
+release
+
+# Obsidian runtime data
+data.json
+
+# OS
+.DS_Store
