@@ -9,17 +9,18 @@ import {
 import type { ProjectInfo, TaskNode } from '../types.ts';
 import {
   ALL_PROJECTS,
-  accentClass,
   addProgress,
   createCheckButton,
   createDateChip,
   createIconButton,
+  createProjectDot,
   matchesProject,
   renderEmpty,
 } from './context.ts';
 import type { ViewRenderContext } from './context.ts';
 
 export function renderListView(host: HTMLElement, ctx: ViewRenderContext): void {
+  const root = host.createDiv({ cls: 'pl-list-view' });
   const scoped = ctx.tasks.filter((task) => matchesProject(task, ctx.projectFilter));
   const byId = taskMap(scoped);
   const requirements = scoped.filter(
@@ -28,7 +29,8 @@ export function renderListView(host: HTMLElement, ctx: ViewRenderContext): void 
 
   if (requirements.length === 0) {
     renderEmpty(
-      host,
+      root,
+      'list-checks',
       t('暂无项目任务', 'No project tasks yet'),
       t(
         '在 1-Projects 项目/<项目>/<项目>.md 里写 - [ ] 需求，并在下面缩进写 checklist。',
@@ -50,7 +52,7 @@ export function renderListView(host: HTMLElement, ctx: ViewRenderContext): void 
     if (ctx.projectFilter !== ALL_PROJECTS && ctx.projectFilter !== project.name) continue;
     const projectRequirements = groups.get(project.name);
     if (!projectRequirements || projectRequirements.length === 0) continue;
-    renderProjectGroup(host, project, projectRequirements, byId, ctx);
+    renderProjectGroup(root, project, projectRequirements, byId, ctx);
     visited.add(project.name);
   }
 
@@ -58,7 +60,7 @@ export function renderListView(host: HTMLElement, ctx: ViewRenderContext): void 
     if (visited.has(projectName)) continue;
     const first = projectRequirements[0];
     renderProjectGroup(
-      host,
+      root,
       {
         name: projectName,
         path: first?.projectPath ?? projectName,
@@ -83,7 +85,7 @@ function renderProjectGroup(
     attr: { 'data-project': project.name },
   });
   const head = section.createDiv({ cls: 'pl-project-head' });
-  head.createSpan({ cls: `pl-project-dot ${accentClass(project.name)}` });
+  createProjectDot(head, project.name);
   head.createEl('h2', { cls: 'pl-project-name', text: project.name });
 
   let checklistDone = 0;
@@ -97,11 +99,11 @@ function renderProjectGroup(
   const openCount = requirements.filter((requirement) => !requirement.checked).length;
   const doneCount = requirements.length - openCount;
   const summaryParts = [
-    t(`${openCount} 条未完成需求`, `${openCount} open`),
+    t(`${openCount} 条未完成`, `${openCount} open`),
   ];
   if (doneCount > 0) summaryParts.push(t(`${doneCount} 条已完成`, `${doneCount} done`));
   if (checklistTotal > 0) {
-    summaryParts.push(t(`${checklistDone}/${checklistTotal} checklist`, `${checklistDone}/${checklistTotal} checklist`));
+    summaryParts.push(t(`checklist ${checklistDone}/${checklistTotal}`, `checklist ${checklistDone}/${checklistTotal}`));
   }
   head.createSpan({ cls: 'pl-project-summary', text: summaryParts.join(' · ') });
 
@@ -115,13 +117,13 @@ function renderProjectGroup(
     );
   }
 
-  const cards = section.createDiv({ cls: 'pl-req-list' });
+  const list = section.createDiv({ cls: 'pl-req-list' });
   for (const requirement of requirements) {
-    renderRequirementCard(cards, requirement, byId, ctx);
+    renderRequirementRow(list, requirement, byId, ctx);
   }
 }
 
-function renderRequirementCard(
+function renderRequirementRow(
   parent: HTMLElement,
   task: TaskNode,
   byId: Map<string, TaskNode>,
@@ -133,7 +135,7 @@ function renderRequirementCard(
   const collapsed = children.length > 0 && ctx.collapsedIds.has(task.id);
 
   const card = parent.createEl('article', {
-    cls: `pl-req-card ${accentClass(task.project)} ${task.checked ? 'is-done' : ''}`.trim(),
+    cls: `pl-req ${task.checked ? 'is-done' : ''}`.trim(),
     attr: { 'data-task-id': task.id },
   });
   const main = card.createDiv({ cls: 'pl-req-main' });
@@ -157,31 +159,21 @@ function renderRequirementCard(
     ctx.actions.openTask(task);
   });
 
-  const meta = content.createDiv({ cls: 'pl-req-meta' });
-  if (task.section) {
-    meta.createSpan({ cls: 'pl-meta-section', text: task.section });
-  }
-  if (task.noteTitle && task.noteTitle !== task.project) {
-    meta.createSpan({ cls: 'pl-meta-note', text: task.noteTitle });
-  }
-  if (children.length > 0) {
-    meta.createSpan({
-      cls: 'pl-meta-checklist',
-      text: t(
-        `${children.length} 项顶层 checklist`,
-        `${children.length} checklist group${children.length === 1 ? '' : 's'}`,
-      ),
-    });
+  if (task.section || (task.noteTitle && task.noteTitle !== task.project) || progress.total > 0) {
+    const meta = content.createDiv({ cls: 'pl-req-meta' });
+    if (task.section) {
+      meta.createSpan({ cls: 'pl-meta-item', text: task.section });
+    }
+    if (task.noteTitle && task.noteTitle !== task.project) {
+      meta.createSpan({ cls: 'pl-meta-item', text: task.noteTitle });
+    }
+    if (progress.total > 0) {
+      addProgress(meta, progress.done, progress.total);
+    }
   }
 
   const actions = main.createDiv({ cls: 'pl-req-actions' });
-  createDateChip(
-    actions,
-    task,
-    ctx.today,
-    ctx.chinese,
-    () => ctx.actions.openDatePicker(task),
-  );
+  createDateChip(actions, task, ctx);
 
   if (children.length > 0) {
     createIconButton(
@@ -199,11 +191,6 @@ function renderRequirementCard(
     t('更多操作', 'More actions'),
     (event) => ctx.actions.openMenu(event, task),
   );
-
-  if (progress.total > 0) {
-    const progressRow = card.createDiv({ cls: 'pl-req-progress-row' });
-    addProgress(progressRow, progress.done, progress.total);
-  }
 
   if (descendants.length > 0 && !collapsed) {
     const checklist = card.createDiv({ cls: 'pl-child-list' });
@@ -246,7 +233,7 @@ function renderChecklistRow(
   if (task.due) {
     row.createSpan({
       cls: 'pl-child-date',
-      text: `📅 ${task.due.slice(5)}`,
+      text: task.due.slice(5),
     });
   }
 }

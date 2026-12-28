@@ -1,6 +1,12 @@
-import type { BoardBucket } from './types.ts';
+import type { BoardBucket, ThisWeekMode } from './types.ts';
 
 export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const THIS_WEEK_MODES: ThisWeekMode[] = [
+  'calendar-week',
+  'next-7',
+  'next-14',
+  'next-30',
+];
 
 export function parseIsoDate(iso: string): Date | null {
   if (!ISO_DATE_RE.test(iso)) return null;
@@ -76,6 +82,18 @@ export function monthStart(iso: string): string {
   return `${iso.slice(0, 7)}-01`;
 }
 
+export function isStaleCalendarMonth(
+  calendarMonth: string,
+  today: string,
+  tasks: { due: string | null }[],
+): boolean {
+  if (!isValidIsoDate(calendarMonth) || !isValidIsoDate(today)) return false;
+  const monthKey = calendarMonth.slice(0, 7);
+  const todayKey = today.slice(0, 7);
+  if (monthKey >= todayKey) return false;
+  return !tasks.some((task) => task.due?.slice(0, 7) === monthKey);
+}
+
 export function shiftMonth(monthIso: string, delta: number): string {
   const date = parseIsoDate(monthStart(monthIso));
   if (!date) return monthStart(isoFallback(monthIso));
@@ -112,20 +130,56 @@ export function buildMonthGrid(monthIso: string, today: string): CalendarCell[] 
   return cells;
 }
 
+export function normalizeThisWeekMode(value: unknown): ThisWeekMode {
+  return typeof value === 'string' && (THIS_WEEK_MODES as string[]).includes(value)
+    ? value as ThisWeekMode
+    : 'calendar-week';
+}
+
+export function thisWeekCutoff(
+  today: string,
+  mode: ThisWeekMode = 'calendar-week',
+): string {
+  switch (mode) {
+    case 'next-7':
+      return addDays(today, 6);
+    case 'next-14':
+      return addDays(today, 13);
+    case 'next-30':
+      return addDays(today, 29);
+    case 'calendar-week':
+      return endOfWeek(today);
+  }
+}
+
+export function laterBucketStart(
+  today: string,
+  mode: ThisWeekMode = 'calendar-week',
+): string {
+  const afterCutoff = addDays(thisWeekCutoff(today, mode), 1);
+  const afterTomorrow = addDays(today, 2);
+  return afterCutoff < afterTomorrow ? afterTomorrow : afterCutoff;
+}
+
 export function boardBucket(
   task: { checked: boolean; due: string | null },
   today: string,
+  thisWeekMode: ThisWeekMode = 'calendar-week',
 ): BoardBucket {
   if (task.checked) return 'done';
   if (!task.due) return 'no-date';
   if (task.due < today) return 'overdue';
   if (task.due === today) return 'today';
   if (task.due === addDays(today, 1)) return 'tomorrow';
-  if (task.due <= endOfWeek(today)) return 'this-week';
+  if (task.due <= thisWeekCutoff(today, thisWeekMode)) return 'this-week';
   return 'later';
 }
 
-export function bucketDropDate(bucket: BoardBucket, today: string): string | null | undefined {
+export function bucketDropDate(
+  bucket: BoardBucket,
+  today: string,
+  thisWeekMode: ThisWeekMode = 'calendar-week',
+): string | null | undefined {
   switch (bucket) {
     case 'today':
       return today;
@@ -133,10 +187,13 @@ export function bucketDropDate(bucket: BoardBucket, today: string): string | nul
       return addDays(today, 1);
     case 'this-week': {
       const weekEnd = endOfWeek(today);
-      return weekEnd === today ? addDays(today, 1) : weekEnd;
+      const cutoff = thisWeekCutoff(today, thisWeekMode);
+      return thisWeekMode === 'calendar-week' && weekEnd === today
+        ? addDays(today, 1)
+        : cutoff;
     }
     case 'later':
-      return startOfWeek(addDays(today, 7));
+      return laterBucketStart(today, thisWeekMode);
     case 'no-date':
       return null;
     default:
@@ -169,10 +226,19 @@ export function formatMonthLabel(monthIso: string, chinese: boolean): string {
 }
 
 export function formatRangeLabel(startIso: string, endIso: string, chinese: boolean): string {
+  const start = parseIsoDate(startIso);
+  const end = parseIsoDate(endIso);
+  if (chinese && start && end) {
+    return `${start.getMonth() + 1}月${start.getDate()}日 – ${end.getMonth() + 1}月${end.getDate()}日`;
+  }
   if (chinese) {
     return `${startIso.slice(5).replace('-', '月')}日 – ${endIso.slice(5).replace('-', '月')}日`;
   }
-  return `${formatLongDate(startIso, false)} – ${formatLongDate(endIso, false)}`;
+  if (start && end) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${months[start.getMonth()]} ${start.getDate()} – ${months[end.getMonth()]} ${end.getDate()}`;
+  }
+  return `${startIso.slice(5)} – ${endIso.slice(5)}`;
 }
 
 export function weekdayShortLabels(chinese: boolean): string[] {

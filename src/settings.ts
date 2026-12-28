@@ -1,7 +1,17 @@
 import { App, PluginSettingTab } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
-import { t } from './i18n.ts';
+import {
+  BOARD_BUCKETS,
+  boardBucketRuleDescription,
+  defaultBoardBucketLabel,
+  isBoardBucket,
+  normalizeBoardLabel,
+} from './board.ts';
+import { normalizeThisWeekMode } from './dates.ts';
+import { isChinese, t } from './i18n.ts';
 import type TaskLoomPlugin from './main.ts';
+
+const BOARD_LABEL_KEY_PREFIX = 'boardLabel:';
 
 export class TaskLoomSettingTab extends PluginSettingTab {
   private readonly plugin: TaskLoomPlugin;
@@ -61,6 +71,46 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
+        heading: t('需求看板', 'Requirement board'),
+        items: [
+          {
+            name: t('本周与以后的分界', 'This week and later boundary'),
+            desc: t(
+              '默认按自然周（周一至周日）划分；“未来 N 天”从今天算起并包含今天。修改后会同步影响看板分列、列标题日期和拖拽落点，不改变 📅 日期。',
+              'The default follows a Monday-to-Sunday calendar week. Future-day options include today. This changes board grouping, date hints, and drop targets without editing 📅 dates.',
+            ),
+            control: {
+              type: 'dropdown',
+              key: 'thisWeekMode',
+              options: {
+                'calendar-week': t('自然周（默认）', 'Calendar week (default)'),
+                'next-7': t('未来 7 天（含今天）', 'Next 7 days (including today)'),
+                'next-14': t('未来 14 天（含今天）', 'Next 14 days (including today)'),
+                'next-30': t('未来 30 天（含今天）', 'Next 30 days (including today)'),
+              },
+            },
+          },
+          ...BOARD_BUCKETS.map((bucket) => {
+            const zhLabel = defaultBoardBucketLabel(bucket, true);
+            const enLabel = defaultBoardBucketLabel(bucket, false);
+            const currentDefault = defaultBoardBucketLabel(bucket, isChinese());
+            return {
+              name: t(`「${zhLabel}」列名称`, `"${enLabel}" column label`),
+              desc: t(
+                `默认：${zhLabel}。${boardBucketRuleDescription(bucket, true)} 留空恢复默认，最多 24 个字符。`,
+                `Default: ${enLabel}. ${boardBucketRuleDescription(bucket, false)} Leave empty to restore the default (max 24 characters).`,
+              ),
+              control: {
+                type: 'text' as const,
+                key: `${BOARD_LABEL_KEY_PREFIX}${bucket}`,
+                placeholder: currentDefault,
+              },
+            };
+          }),
+        ],
+      },
+      {
+        type: 'group',
         heading: t('Markdown 写法', 'Markdown syntax'),
         items: [
           {
@@ -109,8 +159,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
           {
             name: t('恢复默认设置', 'Restore defaults'),
             desc: t(
-              '恢复默认目录、排除列表与扫描模式。不会修改任何项目笔记。',
-              'Restore the default folder, exclusions, and scope. Project notes are untouched.',
+              '恢复默认目录、排除列表、扫描模式与看板分桶。不会修改任何项目笔记。',
+              'Restore the default folder, exclusions, scope, and board buckets. Project notes are untouched.',
             ),
             render: (setting) => {
               setting.addButton((button) => {
@@ -136,7 +186,13 @@ export class TaskLoomSettingTab extends PluginSettingTab {
         return this.plugin.settings.scanMode;
       case 'excludedFolders':
         return this.plugin.settings.excludedFolders.join('\n');
+      case 'thisWeekMode':
+        return this.plugin.settings.thisWeekMode;
       default:
+        if (key.startsWith(BOARD_LABEL_KEY_PREFIX)) {
+          const bucket = key.slice(BOARD_LABEL_KEY_PREFIX.length);
+          return isBoardBucket(bucket) ? this.plugin.settings.boardLabels[bucket] ?? '' : '';
+        }
         return undefined;
     }
   }
@@ -160,6 +216,22 @@ export class TaskLoomSettingTab extends PluginSettingTab {
             .map((item) => item.trim())
             .filter((item) => item.length > 0),
         });
+        break;
+      case 'thisWeekMode':
+        await this.plugin.updateSettings({
+          thisWeekMode: normalizeThisWeekMode(value),
+        });
+        break;
+      default:
+        if (key.startsWith(BOARD_LABEL_KEY_PREFIX)) {
+          const bucket = key.slice(BOARD_LABEL_KEY_PREFIX.length);
+          if (!isBoardBucket(bucket)) break;
+          const boardLabels = { ...this.plugin.settings.boardLabels };
+          const label = typeof value === 'string' ? normalizeBoardLabel(value) : '';
+          if (label) boardLabels[bucket] = label;
+          else delete boardLabels[bucket];
+          await this.plugin.updateSettings({ boardLabels });
+        }
         break;
     }
   }

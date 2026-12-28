@@ -2,7 +2,12 @@ import type { App } from 'obsidian';
 import { setIcon } from 'obsidian';
 import { formatLongDate, formatShortDate } from '../dates.ts';
 import { t } from '../i18n.ts';
-import type { BoardBucket, ProjectInfo, TaskNode } from '../types.ts';
+import type {
+  BoardBucket,
+  ProjectInfo,
+  TaskNode,
+  ThisWeekMode,
+} from '../types.ts';
 
 export const ALL_PROJECTS = '__all__';
 export const TASK_MIME = 'application/x-task-loom-task';
@@ -10,6 +15,7 @@ export const TASK_MIME = 'application/x-task-loom-task';
 export interface ViewActions {
   toggleTask(task: TaskNode): void;
   openDatePicker(task: TaskNode): void;
+  openSchedulePicker(dateIso: string, candidates: TaskNode[]): void;
   clearDue(task: TaskNode): void;
   openTask(task: TaskNode): void;
   openMenu(event: MouseEvent, task: TaskNode): void;
@@ -24,15 +30,31 @@ export interface ViewRenderContext {
   projects: ProjectInfo[];
   projectFilter: string;
   showCompleted: boolean;
+  showBacklog: boolean;
+  isCompactPane: boolean;
   today: string;
   chinese: boolean;
+  thisWeekMode: ThisWeekMode;
+  boardLabels: Partial<Record<BoardBucket, string>>;
   collapsedIds: Set<string>;
   calendarMonth: string;
+  selectedDate: string;
+  calendarScrollTop: number;
   timelineOffsetWeeks: number;
+  timelineWeeks: number;
   actions: ViewActions;
   toggleCollapsed(id: string): void;
+  toggleBacklog(): void;
   setCalendarMonth(monthIso: string): void;
+  selectDate(iso: string): void;
+  setCalendarScrollTop(top: number): void;
   setTimelineOffset(weeks: number): void;
+}
+
+export interface DateChipOptions {
+  compact?: boolean;
+  iconOnly?: boolean;
+  className?: string;
 }
 
 export function matchesProject(task: TaskNode, filter: string): boolean {
@@ -45,6 +67,16 @@ export function accentClass(project: string): string {
     hash = (hash * 31 + project.charCodeAt(i)) | 0;
   }
   return `pl-accent-${Math.abs(hash) % 6}`;
+}
+
+export function createProjectDot(
+  parent: HTMLElement,
+  project: string,
+  extraClass = '',
+): HTMLSpanElement {
+  return parent.createSpan({
+    cls: `pl-project-dot ${accentClass(project)} ${extraClass}`.trim(),
+  });
 }
 
 export function createCheckButton(
@@ -94,21 +126,45 @@ export function createIconButton(
   return button;
 }
 
+function createDateIcon(parent: HTMLElement, icon: string): HTMLSpanElement {
+  const iconEl = parent.createSpan({ cls: 'pl-date-icon' });
+  setIcon(iconEl, icon);
+  return iconEl;
+}
+
 export function createDateChip(
   parent: HTMLElement,
   task: TaskNode,
-  today: string,
-  chinese: boolean,
-  onSchedule: () => void,
-  compact = false,
+  ctx: ViewRenderContext,
+  options: DateChipOptions = {},
 ): HTMLButtonElement {
   const classes = ['pl-date-chip'];
   if (!task.due) classes.push('is-empty');
-  if (task.due && task.due < today && !task.checked) classes.push('is-overdue');
-  if (compact) classes.push('is-compact');
+  if (task.due && task.due < ctx.today && !task.checked) classes.push('is-overdue');
+  if (task.due && task.due === ctx.today && !task.checked) classes.push('is-today');
+  if (options.compact) classes.push('is-compact');
+  if (options.className) classes.push(options.className);
+
+  if (!task.due && options.iconOnly) {
+    const label = t('安排日期', 'Schedule date');
+    const button = parent.createEl('button', {
+      cls: 'pl-schedule-btn',
+      attr: {
+        type: 'button',
+        title: label,
+        'aria-label': label,
+      },
+    });
+    createDateIcon(button, 'calendar');
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      ctx.actions.openDatePicker(task);
+    });
+    return button;
+  }
 
   const text = task.due
-    ? `📅 ${formatShortDate(task.due)}`
+    ? formatShortDate(task.due)
     : `＋ ${t('排期', 'Schedule')}`;
   const label = task.due
     ? t(`计划日期：${formatLongDate(task.due, true)}`, `Scheduled: ${formatLongDate(task.due, false)}`)
@@ -122,15 +178,26 @@ export function createDateChip(
       'aria-label': label,
     },
   });
+  if (task.due) {
+    createDateIcon(button, 'calendar');
+  }
   button.createSpan({ text });
   button.addEventListener('click', (event) => {
     event.stopPropagation();
-    onSchedule();
+    ctx.actions.openDatePicker(task);
   });
   return button;
 }
 
+export function canUseNativeDrag(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return true;
+  }
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
 export function makeDraggable(element: HTMLElement, task: TaskNode): void {
+  if (!canUseNativeDrag()) return;
   element.draggable = true;
   element.addEventListener('dragstart', (event) => {
     if (!event.dataTransfer) return;
@@ -155,14 +222,18 @@ export function createTaskChip(
   parent: HTMLElement,
   task: TaskNode,
   ctx: ViewRenderContext,
-  options: { hideDate?: boolean; className?: string } = {},
+  options: { hideDate?: boolean; hideMore?: boolean; className?: string } = {},
 ): HTMLElement {
   const classes = ['pl-chip', accentClass(task.project)];
   if (task.checked) classes.push('is-done');
   if (options.className) classes.push(options.className);
-  const chip = parent.createDiv({ cls: classes.join(' ') });
+  const chip = parent.createDiv({
+    cls: classes.join(' '),
+    attr: { 'data-task-id': task.id },
+  });
   makeDraggable(chip, task);
 
+  const titleText = task.displayText || t('（未命名需求）', '(Untitled requirement)');
   createCheckButton(
     chip,
     task.checked,
@@ -173,11 +244,8 @@ export function createTaskChip(
 
   const title = chip.createEl('button', {
     cls: 'pl-chip-title',
-    text: task.displayText || t('（未命名需求）', '(Untitled requirement)'),
-    attr: {
-      type: 'button',
-      title: task.displayText || t('（未命名需求）', '(Untitled requirement)'),
-    },
+    text: titleText,
+    attr: { type: 'button', title: titleText },
   });
   title.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -185,23 +253,18 @@ export function createTaskChip(
   });
 
   if (!options.hideDate) {
-    createDateChip(
-      chip,
-      task,
-      ctx.today,
-      ctx.chinese,
-      () => ctx.actions.openDatePicker(task),
-      true,
-    );
+    createDateChip(chip, task, ctx, { compact: true });
   }
 
-  createIconButton(
-    chip,
-    'ellipsis',
-    t('更多操作', 'More actions'),
-    (event) => ctx.actions.openMenu(event, task),
-    'pl-chip-more',
-  );
+  if (!options.hideMore) {
+    createIconButton(
+      chip,
+      'ellipsis',
+      t('更多操作', 'More actions'),
+      (event) => ctx.actions.openMenu(event, task),
+      'pl-chip-more',
+    );
+  }
 
   return chip;
 }
@@ -212,30 +275,28 @@ export function addProgress(
   total: number,
 ): HTMLElement | null {
   if (total <= 0) return null;
-  const wrap = parent.createDiv({ cls: 'pl-progress-wrap' });
-  const bar = wrap.createEl('progress', {
-    cls: 'pl-progress',
-    attr: {
-      value: String(done),
-      max: String(total),
-      'aria-label': t(`已完成 ${done}/${total} 项`, `${done}/${total} completed`),
-    },
-  });
-  bar.value = done;
-  bar.max = total;
+  const wrap = parent.createSpan({ cls: 'pl-progress-wrap' });
+  const track = wrap.createSpan({ cls: 'pl-progress-track' });
+  const bar = track.createSpan({ cls: 'pl-progress-bar' });
+  bar.style.width = `${Math.round((done / total) * 100)}%`;
   wrap.createSpan({
     cls: 'pl-progress-label',
     text: `${done}/${total}`,
   });
+  wrap.setAttr('aria-label', t(`已完成 ${done}/${total} 项`, `${done}/${total} completed`));
+  wrap.setAttr('title', t(`已完成 ${done}/${total} 项`, `${done}/${total} completed`));
   return wrap;
 }
 
 export function renderEmpty(
   parent: HTMLElement,
+  icon: string,
   title: string,
   description: string,
 ): void {
   const empty = parent.createDiv({ cls: 'pl-empty' });
+  const iconEl = empty.createDiv({ cls: 'pl-empty-icon' });
+  setIcon(iconEl, icon);
   empty.createDiv({ cls: 'pl-empty-title', text: title });
   empty.createDiv({ cls: 'pl-empty-desc', text: description });
 }

@@ -1,19 +1,22 @@
 import {
   addDays,
   boardBucket,
-  endOfWeek,
-  startOfWeek,
+  laterBucketStart,
+  thisWeekCutoff,
 } from '../dates.ts';
+import { BOARD_BUCKETS, boardBucketLabel } from '../board.ts';
 import { t } from '../i18n.ts';
 import { isRequirement, taskMap, taskProgress } from '../parser.ts';
-import type { BoardBucket, TaskNode } from '../types.ts';
+import type { BoardBucket, TaskNode, ThisWeekMode } from '../types.ts';
 import {
   ALL_PROJECTS,
   accentClass,
   addProgress,
+  canUseNativeDrag,
   createCheckButton,
   createDateChip,
   createIconButton,
+  createProjectDot,
   makeDraggable,
   matchesProject,
   readDraggedTaskId,
@@ -21,45 +24,38 @@ import {
 } from './context.ts';
 import type { ViewRenderContext } from './context.ts';
 
-const BUCKETS: BoardBucket[] = [
-  'overdue',
+const BUCKETS = BOARD_BUCKETS;
+
+const COMPACT_BUCKETS: BoardBucket[] = [
   'today',
   'tomorrow',
   'this-week',
+  'overdue',
   'later',
   'no-date',
   'done',
 ];
 
-function bucketLabel(bucket: BoardBucket): string {
-  switch (bucket) {
-    case 'overdue':
-      return t('已逾期', 'Overdue');
-    case 'today':
-      return t('今天', 'Today');
-    case 'tomorrow':
-      return t('明天', 'Tomorrow');
-    case 'this-week':
-      return t('本周', 'This week');
-    case 'later':
-      return t('以后', 'Later');
-    case 'no-date':
-      return t('未排期', 'Unscheduled');
-    case 'done':
-      return t('已完成', 'Done');
-  }
-}
-
-function bucketSubLabel(bucket: BoardBucket, today: string): string {
+function bucketSubLabel(
+  bucket: BoardBucket,
+  today: string,
+  thisWeekMode: ThisWeekMode,
+): string {
   switch (bucket) {
     case 'today':
       return today.slice(5);
     case 'tomorrow':
       return addDays(today, 1).slice(5);
     case 'this-week':
-      return t(`至 ${endOfWeek(today).slice(5)}`, `until ${endOfWeek(today).slice(5)}`);
+      return t(
+        `至 ${thisWeekCutoff(today, thisWeekMode).slice(5)}`,
+        `until ${thisWeekCutoff(today, thisWeekMode).slice(5)}`,
+      );
     case 'later':
-      return t(`从 ${startOfWeek(addDays(today, 7)).slice(5)}`, `from ${startOfWeek(addDays(today, 7)).slice(5)}`);
+      return t(
+        `从 ${laterBucketStart(today, thisWeekMode).slice(5)}`,
+        `from ${laterBucketStart(today, thisWeekMode).slice(5)}`,
+      );
     case 'overdue':
       return t('早于今天', 'Before today');
     case 'no-date':
@@ -75,8 +71,10 @@ export function renderBoardView(host: HTMLElement, ctx: ViewRenderContext): void
   const requirements = scoped.filter(isRequirement);
 
   if (requirements.length === 0) {
+    const empty = host.createDiv({ cls: 'pl-board-empty-host' });
     renderEmpty(
-      host,
+      empty,
+      'layout-grid',
       t('暂无需求任务', 'No requirement tasks yet'),
       t(
         '在项目主页写顶格的 - [ ] 需求，checklist 缩进写在需求下面。',
@@ -90,24 +88,39 @@ export function renderBoardView(host: HTMLElement, ctx: ViewRenderContext): void
   const grouped = new Map<BoardBucket, TaskNode[]>();
   for (const bucket of BUCKETS) grouped.set(bucket, []);
   for (const task of visible) {
-    grouped.get(boardBucket(task, ctx.today))?.push(task);
+    grouped.get(boardBucket(task, ctx.today, ctx.thisWeekMode))?.push(task);
   }
 
   const doneTotal = requirements.filter((task) => task.checked).length;
-  const board = host.createDiv({ cls: 'pl-board' });
+  const view = host.createDiv({ cls: 'pl-board-view' });
+  const buckets = ctx.isCompactPane ? COMPACT_BUCKETS : BUCKETS;
+  const jump = ctx.isCompactPane
+    ? view.createDiv({
+      cls: 'pl-board-jump',
+      attr: { role: 'group', 'aria-label': t('按状态跳转', 'Jump to status') },
+    })
+    : null;
+  const board = view.createDiv({ cls: 'pl-board' });
 
-  for (const bucket of BUCKETS) {
+  for (const bucket of buckets) {
     const cards = grouped.get(bucket) ?? [];
     const column = board.createDiv({
-      cls: `pl-board-col pl-bucket-${bucket}`,
+      cls: `pl-board-col pl-bucket-${bucket}${cards.length === 0 ? ' is-empty' : ''}`,
       attr: { 'data-bucket': bucket },
     });
     const header = column.createDiv({ cls: 'pl-board-col-head' });
     const titleRow = header.createDiv({ cls: 'pl-board-col-title-row' });
-    titleRow.createSpan({ cls: 'pl-board-col-title', text: bucketLabel(bucket) });
+    titleRow.createSpan({ cls: 'pl-col-dot' });
+    titleRow.createSpan({
+      cls: 'pl-board-col-title',
+      text: boardBucketLabel(bucket, ctx.boardLabels, ctx.chinese),
+    });
     const count = bucket === 'done' && !ctx.showCompleted ? doneTotal : cards.length;
     titleRow.createSpan({ cls: 'pl-board-col-count', text: String(count) });
-    header.createSpan({ cls: 'pl-board-col-sub', text: bucketSubLabel(bucket, ctx.today) });
+    header.createSpan({
+      cls: 'pl-board-col-sub',
+      text: bucketSubLabel(bucket, ctx.today, ctx.thisWeekMode),
+    });
 
     if (bucket !== 'overdue') {
       column.addEventListener('dragover', (event) => {
@@ -137,14 +150,111 @@ export function renderBoardView(host: HTMLElement, ctx: ViewRenderContext): void
           `已完成 ${doneTotal} 条，打开“显示已完成”查看`,
           `${doneTotal} completed. Turn on Show completed to view.`,
         );
-      } else if (bucket !== 'overdue' && bucket !== 'done') {
-        emptyText = t('拖到这里排期', 'Drop here to schedule');
+      } else if (bucket !== 'overdue' && bucket !== 'done' && cards.length === 0) {
+        emptyText = canUseNativeDrag()
+          ? t('拖到这里排期', 'Drop here to schedule')
+          : t('从卡片菜单移入', 'Move here from a card menu');
       }
       cardsEl.createDiv({ cls: 'pl-board-empty', text: emptyText });
     } else {
       for (const task of cards) renderBoardCard(cardsEl, task, byId, ctx);
     }
   }
+
+  if (jump) bindBucketJump(jump, board, buckets, grouped, doneTotal, ctx);
+}
+
+function bindBucketJump(
+  jump: HTMLElement,
+  board: HTMLElement,
+  buckets: BoardBucket[],
+  grouped: Map<BoardBucket, TaskNode[]>,
+  doneTotal: number,
+  ctx: ViewRenderContext,
+): void {
+  const buttons = new Map<BoardBucket, HTMLButtonElement>();
+  const verticalScroll = (): boolean => getComputedStyle(board).flexDirection === 'column';
+  const setActive = (bucket: BoardBucket): void => {
+    for (const [key, button] of buttons) {
+      const active = key === bucket;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+  };
+
+  for (const bucket of buckets) {
+    const count = bucket === 'done' && !ctx.showCompleted
+      ? doneTotal
+      : grouped.get(bucket)?.length ?? 0;
+    const button = jump.createEl('button', {
+      cls: `pl-board-jump-btn pl-bucket-${bucket}`,
+      attr: { type: 'button', 'aria-pressed': 'false' },
+    });
+    button.createSpan({
+      text: boardBucketLabel(bucket, ctx.boardLabels, ctx.chinese),
+    });
+    button.createSpan({ cls: 'pl-board-jump-count', text: String(count) });
+    button.addEventListener('click', () => {
+      setActive(bucket);
+      const column = board.querySelector<HTMLElement>(
+        `.pl-board-col[data-bucket="${bucket}"]`,
+      );
+      if (!column) return;
+      const boardRect = board.getBoundingClientRect();
+      const columnRect = column.getBoundingClientRect();
+      if (verticalScroll()) {
+        const padding = Number.parseFloat(getComputedStyle(board).paddingTop) || 0;
+        const top = board.scrollTop + (columnRect.top - boardRect.top) - padding;
+        board.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      } else {
+        const padding = Number.parseFloat(getComputedStyle(board).paddingLeft) || 0;
+        const left = board.scrollLeft + (columnRect.left - boardRect.left) - padding;
+        board.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+      }
+      const buttonRect = button.getBoundingClientRect();
+      const jumpRect = jump.getBoundingClientRect();
+      jump.scrollTo({
+        left: jump.scrollLeft + (buttonRect.left - jumpRect.left)
+          - (jump.clientWidth - buttonRect.width) / 2,
+        behavior: 'smooth',
+      });
+    });
+    buttons.set(bucket, button);
+  }
+
+  const firstBucket = buckets[0];
+  if (!firstBucket) return;
+  setActive(firstBucket);
+  let frame: number | null = null;
+  board.addEventListener('scroll', () => {
+    if (frame !== null) window.cancelAnimationFrame(frame);
+    frame = window.requestAnimationFrame(() => {
+      frame = null;
+      if (!board.isConnected) return;
+      const boardRect = board.getBoundingClientRect();
+      const vertical = verticalScroll();
+      const padding = Number.parseFloat(
+        getComputedStyle(board)[vertical ? 'paddingTop' : 'paddingLeft'],
+      ) || 0;
+      let closest = firstBucket;
+      let closestDistance = Number.POSITIVE_INFINITY;
+      for (const bucket of buckets) {
+        const column = board.querySelector<HTMLElement>(
+          `.pl-board-col[data-bucket="${bucket}"]`,
+        );
+        if (!column) continue;
+        const columnRect = column.getBoundingClientRect();
+        const distance = vertical
+          ? Math.abs(columnRect.top - boardRect.top - padding)
+          : Math.abs(columnRect.left - boardRect.left - padding);
+        if (distance < closestDistance) {
+          closest = bucket;
+          closestDistance = distance;
+        }
+      }
+      setActive(closest);
+    });
+  }, { passive: true });
 }
 
 function renderBoardCard(
@@ -187,7 +297,9 @@ function renderBoardCard(
 
   const meta = card.createDiv({ cls: 'pl-card-meta' });
   if (ctx.projectFilter === ALL_PROJECTS) {
-    meta.createSpan({ cls: 'pl-card-project', text: task.project });
+    const project = meta.createSpan({ cls: 'pl-card-project' });
+    createProjectDot(project, task.project);
+    project.createSpan({ text: task.project });
   }
   if (task.section) {
     meta.createSpan({ cls: 'pl-card-section', text: task.section });
@@ -197,10 +309,8 @@ function renderBoardCard(
   createDateChip(
     footer,
     task,
-    ctx.today,
-    ctx.chinese,
-    () => ctx.actions.openDatePicker(task),
-    true,
+    ctx,
+    { compact: true },
   );
 
   const progress = taskProgress(task, byId);

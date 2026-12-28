@@ -1,18 +1,28 @@
-import { ItemView, Menu, setIcon, WorkspaceLeaf } from 'obsidian';
+import { ItemView, Menu, Notice, setIcon, WorkspaceLeaf } from 'obsidian';
 import type { ViewStateResult } from 'obsidian';
-import { monthStart, todayIso } from './dates.ts';
+import {
+  boardBucket,
+  formatShortDate,
+  isStaleCalendarMonth,
+  isValidIsoDate,
+  monthStart,
+  todayIso,
+} from './dates.ts';
 import { DatePickerModal } from './date-modal.ts';
 import { isChinese, t } from './i18n.ts';
 import { isRequirement } from './parser.ts';
-import type { GalleryState, ProjectInfo, TaskNode, ViewMode } from './types.ts';
+import { TaskPickerModal } from './task-picker-modal.ts';
+import type { BoardBucket, GalleryState, ProjectInfo, TaskNode, ViewMode } from './types.ts';
 import { renderBoardView } from './views/board-view.ts';
 import { renderCalendarView } from './views/calendar-view.ts';
 import {
   ALL_PROJECTS,
+  canUseNativeDrag,
   createIconButton,
 } from './views/context.ts';
 import type { ViewActions, ViewRenderContext } from './views/context.ts';
 import { renderListView } from './views/list-view.ts';
+import { timelineWeeksForWidth } from './views/timeline-model.ts';
 import { renderTimelineView } from './views/timeline-view.ts';
 import type TaskLoomPlugin from './main.ts';
 
@@ -30,10 +40,17 @@ export class TaskLoomView extends ItemView {
   private viewMode: ViewMode = 'list';
   private projectFilter = ALL_PROJECTS;
   private showCompleted = false;
+  private showBacklog = true;
   private collapsedIds = new Set<string>();
   private calendarMonth = monthStart(todayIso());
+  private selectedDate = todayIso();
+  private calendarScrollTop = 0;
+  private checkRestoredCalendar = true;
   private timelineOffsetWeeks = 0;
+  private timelineWeeks = 4;
+  private isCompactPane = false;
   private renderTimer: number | null = null;
+  private resizeObserver: ResizeObserver | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: TaskLoomPlugin) {
     super(leaf);
@@ -55,12 +72,19 @@ export class TaskLoomView extends ItemView {
   async onOpen(): Promise<void> {
     this.contentEl.addClass('task-loom-view');
     this.plugin.views.add(this);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.updateSizeClasses());
+      this.resizeObserver.observe(this.contentEl);
+    }
+    this.updateSizeClasses();
     await this.plugin.store.ensureLoaded();
     this.render();
   }
 
   async onClose(): Promise<void> {
     this.plugin.views.delete(this);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     if (this.renderTimer !== null) {
       window.clearTimeout(this.renderTimer);
       this.renderTimer = null;
@@ -72,7 +96,9 @@ export class TaskLoomView extends ItemView {
       viewMode: this.viewMode,
       projectFilter: this.projectFilter,
       showCompleted: this.showCompleted,
+      showBacklog: this.showBacklog,
       calendarMonth: this.calendarMonth,
+      selectedDate: this.selectedDate,
       timelineOffsetWeeks: this.timelineOffsetWeeks,
       collapsedIds: [...this.collapsedIds],
     };
@@ -90,6 +116,9 @@ export class TaskLoomView extends ItemView {
       if (typeof saved.showCompleted === 'boolean') {
         this.showCompleted = saved.showCompleted;
       }
+      if (typeof saved.showBacklog === 'boolean') {
+        this.showBacklog = saved.showBacklog;
+      }
       if (Array.isArray(saved.collapsedIds)) {
         this.collapsedIds = new Set(
           saved.collapsedIds.filter((id): id is string => typeof id === 'string'),
@@ -97,6 +126,10 @@ export class TaskLoomView extends ItemView {
       }
       if (typeof saved.calendarMonth === 'string' && saved.calendarMonth.length >= 10) {
         this.calendarMonth = monthStart(saved.calendarMonth);
+        this.checkRestoredCalendar = true;
+      }
+      if (typeof saved.selectedDate === 'string' && isValidIsoDate(saved.selectedDate)) {
+        this.selectedDate = saved.selectedDate;
       }
       if (typeof saved.timelineOffsetWeeks === 'number' && Number.isFinite(saved.timelineOffsetWeeks)) {
         this.timelineOffsetWeeks = Math.trunc(saved.timelineOffsetWeeks);
@@ -114,9 +147,34 @@ export class TaskLoomView extends ItemView {
     }, 24);
   }
 
+  private updateSizeClasses(): void {
+    const width = this.contentEl.clientWidth;
+    const height = this.contentEl.clientHeight;
+    if (width <= 0 && height <= 0) return;
+    const previous = this.contentEl.className;
+    if (height > 0) {
+      this.contentEl.classList.toggle('is-short', height < 470);
+      this.contentEl.classList.toggle('is-very-short', height < 370);
+    }
+    if (width > 0) {
+      this.timelineWeeks = timelineWeeksForWidth(width);
+      this.isCompactPane = width <= 940;
+      this.contentEl.classList.toggle('is-narrow-pane', width <= 600);
+      this.contentEl.classList.toggle('is-compact-pane', width <= 760);
+      this.contentEl.classList.toggle('is-stacked-pane', width <= 860);
+      this.contentEl.classList.toggle('is-timeline-1w', this.timelineWeeks === 1);
+      this.contentEl.classList.toggle('is-timeline-2w', this.timelineWeeks === 2);
+      this.contentEl.classList.toggle('is-timeline-4w', this.timelineWeeks === 4);
+    }
+    if (previous !== this.contentEl.className && this.plugin.store?.isLoaded) {
+      this.requestRender();
+    }
+  }
+
   private render(): void {
     this.contentEl.empty();
     this.contentEl.addClass('task-loom-view');
+    this.updateSizeClasses();
 
     if (!this.plugin.store.isLoaded) {
       this.contentEl.createDiv({
@@ -128,6 +186,7 @@ export class TaskLoomView extends ItemView {
 
     const tasks = this.plugin.store.getTasks();
     const projects = this.plugin.store.getProjects();
+    this.applyStaleCalendarReset(tasks);
     if (this.projectFilter !== ALL_PROJECTS && !projects.some((project) => project.name === this.projectFilter)) {
       this.projectFilter = ALL_PROJECTS;
     }
@@ -137,7 +196,10 @@ export class TaskLoomView extends ItemView {
     ).length;
     const root = this.contentEl.createDiv({ cls: 'pl-root' });
     const header = root.createDiv({ cls: 'pl-header' });
-    const brand = header.createDiv({ cls: 'pl-brand' });
+    const brand = header.createDiv({
+      cls: 'pl-brand',
+      attr: { title: this.plugin.settings.projectsFolder },
+    });
     const mark = brand.createDiv({ cls: 'pl-brand-mark' });
     setIcon(mark, 'list-checks');
     const brandText = brand.createDiv({ cls: 'pl-brand-text' });
@@ -145,28 +207,15 @@ export class TaskLoomView extends ItemView {
     brandText.createDiv({
       cls: 'pl-brand-sub',
       text: t(
-        `${this.plugin.settings.projectsFolder} · ${projects.length} 个项目 · ${openRequirements} 条未完成需求`,
-        `${this.plugin.settings.projectsFolder} · ${projects.length} projects · ${openRequirements} open requirements`,
+        `${projects.length} 个项目 · ${openRequirements} 条未完成`,
+        `${projects.length} projects · ${openRequirements} open`,
       ),
     });
 
     const controls = header.createDiv({ cls: 'pl-controls' });
-    this.renderProjectSelect(controls, projects, tasks, openRequirements);
+    this.renderProjectMenu(controls, projects, tasks, openRequirements);
     this.renderViewTabs(controls);
-
-    const toggleLabel = controls.createEl('label', {
-      cls: 'pl-toggle',
-      attr: { title: t('在视图中显示已完成需求', 'Show completed requirements in views') },
-    });
-    const toggle = toggleLabel.createEl('input', { attr: { type: 'checkbox' } });
-    toggle.checked = this.showCompleted;
-    toggle.addEventListener('change', () => {
-      this.showCompleted = toggle.checked;
-      this.persist();
-      this.render();
-    });
-    toggleLabel.createSpan({ text: t('显示已完成', 'Show completed') });
-
+    this.renderCompletedToggle(controls);
     createIconButton(
       controls,
       'refresh-cw',
@@ -195,35 +244,68 @@ export class TaskLoomView extends ItemView {
     }
   }
 
-  private renderProjectSelect(
+  private renderProjectMenu(
     parent: HTMLElement,
     projects: ProjectInfo[],
     tasks: TaskNode[],
     totalOpen: number,
   ): void {
-    const select = parent.createEl('select', {
-      cls: 'pl-select',
-      attr: { 'aria-label': t('按项目筛选', 'Filter by project') },
-    });
-    const allOption = select.createEl('option', {
-      text: t(`全部项目 (${totalOpen})`, `All projects (${totalOpen})`),
-    });
-    allOption.value = ALL_PROJECTS;
-
-    for (const project of projects) {
-      const openCount = tasks.filter(
-        (task) => task.project === project.name && isRequirement(task) && !task.checked,
+    const projectCount = (projectName: string): number =>
+      tasks.filter(
+        (task) => task.project === projectName && isRequirement(task) && !task.checked,
       ).length;
-      const option = select.createEl('option', {
-        text: `${project.name} (${openCount})`,
+    const current = this.projectFilter === ALL_PROJECTS
+      ? null
+      : projects.find((project) => project.name === this.projectFilter) ?? null;
+    const visibleCount = current ? projectCount(current.name) : totalOpen;
+
+    const button = parent.createEl('button', {
+      cls: `pl-filter-btn ${current ? 'is-active' : ''}`.trim(),
+      attr: {
+        type: 'button',
+        'aria-label': t('按项目筛选', 'Filter by project'),
+        title: t('按项目筛选', 'Filter by project'),
+      },
+    });
+    const folderIcon = button.createSpan({ cls: 'pl-filter-icon' });
+    setIcon(folderIcon, 'folder');
+    button.createSpan({
+      cls: 'pl-filter-label',
+      text: current ? current.name : t('全部项目', 'All projects'),
+    });
+    button.createSpan({ cls: 'pl-filter-count', text: String(visibleCount) });
+    const chevron = button.createSpan({ cls: 'pl-filter-chevron' });
+    setIcon(chevron, 'chevron-down');
+
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const menu = new Menu();
+      menu.addItem((item) => {
+        item
+          .setTitle(`${t('全部项目', 'All projects')} (${totalOpen})`)
+          .setChecked(this.projectFilter === ALL_PROJECTS)
+          .onClick(() => {
+            if (this.projectFilter === ALL_PROJECTS) return;
+            this.projectFilter = ALL_PROJECTS;
+            this.persist();
+            this.render();
+          });
       });
-      option.value = project.name;
-    }
-    select.value = this.projectFilter;
-    select.addEventListener('change', () => {
-      this.projectFilter = select.value;
-      this.persist();
-      this.render();
+      if (projects.length > 0) menu.addSeparator();
+      for (const project of projects) {
+        menu.addItem((item) => {
+          item
+            .setTitle(`${project.name} (${projectCount(project.name)})`)
+            .setChecked(this.projectFilter === project.name)
+            .onClick(() => {
+              if (this.projectFilter === project.name) return;
+              this.projectFilter = project.name;
+              this.persist();
+              this.render();
+            });
+        });
+      }
+      menu.showAtMouseEvent(event);
     });
   }
 
@@ -253,6 +335,30 @@ export class TaskLoomView extends ItemView {
     }
   }
 
+  private renderCompletedToggle(parent: HTMLElement): void {
+    const button = parent.createEl('button', {
+      cls: 'pl-switch',
+      attr: {
+        type: 'button',
+        role: 'switch',
+        'aria-checked': String(this.showCompleted),
+        title: t('在视图中显示已完成需求', 'Show completed requirements in views'),
+        'aria-label': t('显示已完成', 'Show completed'),
+      },
+    });
+    const track = button.createSpan({ cls: 'pl-switch-track' });
+    track.createSpan({ cls: 'pl-switch-thumb' });
+    button.createSpan({
+      cls: 'pl-switch-label',
+      text: t('显示已完成', 'Show completed'),
+    });
+    button.addEventListener('click', () => {
+      this.showCompleted = !this.showCompleted;
+      this.persist();
+      this.render();
+    });
+  }
+
   private buildContext(
     tasks: TaskNode[],
     projects: ProjectInfo[],
@@ -262,6 +368,7 @@ export class TaskLoomView extends ItemView {
         void this.plugin.toggleTask(task);
       },
       openDatePicker: (task) => this.openDatePicker(task),
+      openSchedulePicker: (dateIso, candidates) => this.openSchedulePicker(dateIso, candidates),
       clearDue: (task) => {
         void this.plugin.setTaskDue(task, null);
       },
@@ -286,21 +393,51 @@ export class TaskLoomView extends ItemView {
       projects,
       projectFilter: this.projectFilter,
       showCompleted: this.showCompleted,
+      showBacklog: this.showBacklog,
+      isCompactPane: this.isCompactPane,
       today: todayIso(),
       chinese: isChinese(),
+      thisWeekMode: this.plugin.settings.thisWeekMode,
+      boardLabels: this.plugin.settings.boardLabels,
       collapsedIds: this.collapsedIds,
       calendarMonth: this.calendarMonth,
+      selectedDate: this.selectedDate,
+      calendarScrollTop: this.calendarScrollTop,
       timelineOffsetWeeks: this.timelineOffsetWeeks,
+      timelineWeeks: this.timelineWeeks,
       actions,
       toggleCollapsed: (id) => {
         if (this.collapsedIds.has(id)) this.collapsedIds.delete(id);
         else this.collapsedIds.add(id);
         this.render();
       },
-      setCalendarMonth: (monthIso) => {
-        this.calendarMonth = monthStart(monthIso);
+      toggleBacklog: () => {
+        this.showBacklog = !this.showBacklog;
         this.persist();
         this.render();
+      },
+      setCalendarMonth: (monthIso) => {
+        const nextMonth = monthStart(monthIso);
+        const today = todayIso();
+        this.calendarMonth = nextMonth;
+        this.calendarScrollTop = 0;
+        this.selectedDate = today.startsWith(nextMonth.slice(0, 7)) ? today : nextMonth;
+        this.persist();
+        this.render();
+      },
+      selectDate: (iso) => {
+        if (!isValidIsoDate(iso)) return;
+        const month = monthStart(iso);
+        if (month !== this.calendarMonth) {
+          this.calendarMonth = month;
+          this.calendarScrollTop = 0;
+        }
+        this.selectedDate = iso;
+        this.persist();
+        this.render();
+      },
+      setCalendarScrollTop: (top) => {
+        this.calendarScrollTop = top;
       },
       setTimelineOffset: (weeks) => {
         this.timelineOffsetWeeks = weeks;
@@ -313,10 +450,57 @@ export class TaskLoomView extends ItemView {
   private openDatePicker(task: TaskNode): void {
     new DatePickerModal(this.app, {
       task,
+      initialDate: task.due
+        ?? (this.viewMode === 'calendar' ? this.selectedDate : undefined),
       onPick: async (date) => {
         await this.plugin.setTaskDue(task, date);
       },
     }).open();
+  }
+
+  private openSchedulePicker(dateIso: string, candidates: TaskNode[]): void {
+    const targetDate = isValidIsoDate(dateIso) ? dateIso : todayIso();
+    const tasks = candidates
+      .filter((task) => isRequirement(task) && !task.checked && !task.due)
+      .slice()
+      .sort((a, b) => (
+        a.project.localeCompare(b.project, 'zh-CN') || a.line - b.line
+      ));
+    if (tasks.length === 0) {
+      new Notice(t('没有未排期的需求。', 'No unscheduled requirements.'));
+      return;
+    }
+    new TaskPickerModal(this.app, {
+      date: targetDate,
+      tasks,
+      onConfirm: async (picked) => {
+        const ok = await this.plugin.setTasksDue(picked, targetDate);
+        if (!ok) return false;
+        const targetMonth = monthStart(targetDate);
+        this.calendarMonth = targetMonth;
+        this.selectedDate = targetDate;
+        this.calendarScrollTop = 0;
+        this.persist();
+        new Notice(
+          t(
+            `已把 ${picked.length} 条需求安排到 ${formatShortDate(targetDate)}。`,
+            `Scheduled ${picked.length} requirements for ${formatShortDate(targetDate)}.`,
+          ),
+        );
+        return true;
+      },
+    }).open();
+  }
+
+  private applyStaleCalendarReset(tasks: TaskNode[]): void {
+    if (!this.checkRestoredCalendar) return;
+    this.checkRestoredCalendar = false;
+    const today = todayIso();
+    if (!isStaleCalendarMonth(this.calendarMonth, today, tasks)) return;
+    this.calendarMonth = monthStart(today);
+    this.selectedDate = today;
+    this.calendarScrollTop = 0;
+    this.persist();
   }
 
   private openTaskMenu(event: MouseEvent, task: TaskNode): void {
@@ -344,6 +528,37 @@ export class TaskLoomView extends ItemView {
             void this.plugin.setTaskDue(task, null);
           });
       });
+    }
+    if (this.isCompactPane || !canUseNativeDrag()) {
+      menu.addSeparator();
+      const today = todayIso();
+      const currentBucket = boardBucket(
+        task,
+        today,
+        this.plugin.settings.thisWeekMode,
+      );
+      const moves: { bucket: BoardBucket; zh: string; en: string }[] = [
+        { bucket: 'today', zh: '移到今天', en: 'Move to today' },
+        { bucket: 'tomorrow', zh: '移到明天', en: 'Move to tomorrow' },
+        { bucket: 'this-week', zh: '移到本周', en: 'Move to this week' },
+        { bucket: 'later', zh: '移到以后', en: 'Move to later' },
+        { bucket: 'no-date', zh: '移到未排期', en: 'Move to unscheduled' },
+      ];
+      for (const move of moves) {
+        const customLabel = this.plugin.settings.boardLabels[move.bucket]?.trim();
+        menu.addItem((item) => {
+          item
+            .setTitle(
+              customLabel
+                ? t(`移到${customLabel}`, `Move to ${customLabel}`)
+                : t(move.zh, move.en),
+            )
+            .setChecked(currentBucket === move.bucket)
+            .onClick(() => {
+              void this.plugin.moveTaskToBucket(task, move.bucket);
+            });
+        });
+      }
     }
     menu.addSeparator();
     menu.addItem((item) => {

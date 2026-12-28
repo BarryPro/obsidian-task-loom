@@ -1,31 +1,39 @@
+import { setIcon } from 'obsidian';
 import {
-  addDays,
   diffDays,
   formatLongDate,
-  startOfWeek,
+  formatRangeLabel,
   weekdayIndex,
   weekdayNarrowLabels,
 } from '../dates.ts';
 import { t } from '../i18n.ts';
 import { isRequirement, taskMap, taskProgress } from '../parser.ts';
 import type { ProjectInfo, TaskNode } from '../types.ts';
+import { renderBacklog } from './backlog.ts';
 import {
   ALL_PROJECTS,
   accentClass,
+  canUseNativeDrag,
   createCheckButton,
-  createDateChip,
   createIconButton,
-  createTaskChip,
+  createProjectDot,
   matchesProject,
   readDraggedTaskId,
   renderEmpty,
 } from './context.ts';
 import type { ViewRenderContext } from './context.ts';
+import {
+  overlapsWindow,
+  taskDateRange,
+  timelineDays,
+} from './timeline-model.ts';
 
-const DAY_COUNT = 28;
+function compactDayLabel(iso: string): string {
+  return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+}
 
 function weekRangeLabel(startIso: string, endIso: string): string {
-  return `${startIso.slice(5)} – ${endIso.slice(5)}`;
+  return `${compactDayLabel(startIso)} – ${compactDayLabel(endIso)}`;
 }
 
 function taskSortDate(task: TaskNode): string {
@@ -38,8 +46,10 @@ export function renderTimelineView(host: HTMLElement, ctx: ViewRenderContext): v
   const requirements = scoped.filter(isRequirement);
 
   if (requirements.length === 0) {
+    const emptyHost = host.createDiv({ cls: 'pl-timeline-view' });
     renderEmpty(
-      host,
+      emptyHost,
+      'calendar',
       t('暂无需求任务', 'No requirement tasks yet'),
       t(
         '在项目主页写顶格的 - [ ] 需求，并用 📅 或 ⏳ 排期。',
@@ -55,14 +65,18 @@ export function renderTimelineView(host: HTMLElement, ctx: ViewRenderContext): v
     (task) => !task.checked && task.due === null && task.start === null,
   );
 
-  const windowStart = addDays(startOfWeek(ctx.today), ctx.timelineOffsetWeeks * 7);
-  const days: string[] = [];
-  for (let i = 0; i < DAY_COUNT; i += 1) days.push(addDays(windowStart, i));
+  const weeks = Math.max(1, Math.trunc(ctx.timelineWeeks));
+  const days = timelineDays(ctx.today, ctx.timelineOffsetWeeks, weeks);
+  const windowStart = days[0] ?? ctx.today;
   const windowEnd = days[days.length - 1] ?? ctx.today;
+  const scheduledInWindow = scheduled.filter((task) =>
+    overlapsWindow(task, windowStart, windowEnd),
+  );
+  const scheduledOutside = scheduled.length - scheduledInWindow.length;
 
   const container = host.createDiv({ cls: 'pl-timeline-view' });
   const toolbar = container.createDiv({ cls: 'pl-tl-toolbar' });
-  const nav = toolbar.createDiv({ cls: 'pl-cal-nav' });
+  const nav = toolbar.createDiv({ cls: 'pl-tl-nav' });
   createIconButton(
     nav,
     'chevron-left',
@@ -72,7 +86,7 @@ export function renderTimelineView(host: HTMLElement, ctx: ViewRenderContext): v
   );
   nav.createEl('h3', {
     cls: 'pl-tl-range',
-    text: weekRangeLabel(windowStart, windowEnd),
+    text: formatRangeLabel(windowStart, windowEnd, ctx.chinese),
   });
   createIconButton(
     nav,
@@ -87,42 +101,63 @@ export function renderTimelineView(host: HTMLElement, ctx: ViewRenderContext): v
     attr: { type: 'button' },
   });
   todayButton.addEventListener('click', () => ctx.setTimelineOffset(0));
+
+  if (scheduledOutside > 0) {
+    toolbar.createSpan({
+      cls: 'pl-tl-note',
+      text: t(`窗口外 ${scheduledOutside} 条`, `${scheduledOutside} outside window`),
+    });
+  }
+
+  if (!ctx.showBacklog) {
+    const showBacklogButton = toolbar.createEl('button', {
+      cls: 'pl-ghost-btn',
+      text: t(`未排期 ${unscheduled.length}`, `Unscheduled ${unscheduled.length}`),
+      attr: { type: 'button' },
+    });
+    showBacklogButton.addEventListener('click', () => ctx.toggleBacklog());
+  }
+
   const legend = toolbar.createDiv({ cls: 'pl-tl-legend' });
-  legend.createSpan({ cls: 'pl-tl-legend-bar' });
-  legend.createSpan({ text: t('起止区间', 'Date range') });
-  legend.createSpan({ cls: 'pl-tl-legend-dot' });
-  legend.createSpan({ text: t('单日', 'Single day') });
+  const rangeLegend = legend.createSpan({ cls: 'pl-legend-item' });
+  rangeLegend.createSpan({ cls: 'pl-legend-bar' });
+  rangeLegend.createSpan({ text: t('起止区间', 'Date range') });
+  const singleLegend = legend.createSpan({ cls: 'pl-legend-item' });
+  singleLegend.createSpan({ cls: 'pl-legend-dot' });
+  singleLegend.createSpan({ text: t('单日', 'Single day') });
 
-  if (scheduled.length > 0) {
-    const scroll = container.createDiv({ cls: 'pl-timeline-scroll' });
-    const table = scroll.createDiv({ cls: 'pl-timeline-table' });
-    renderTimelineHeader(table, days, ctx);
+  const layout = container.createDiv({
+    cls: `pl-tl-layout${ctx.showBacklog ? '' : ' is-backlog-hidden'}`,
+  });
+  if (ctx.showBacklog) {
+    renderBacklog(layout, unscheduled, ctx, {
+      title: t('未排期', 'Unscheduled'),
+      hint: canUseNativeDrag()
+        ? t('拖到日期', 'Drag to a date')
+        : t('点日历安排', 'Tap the calendar icon'),
+      emptyText: t('所有未完成需求都已排期。', 'Every open requirement has a date.'),
+    });
+  }
 
-    const groups = groupScheduled(scheduled, ctx);
+  const main = layout.createDiv({ cls: 'pl-tl-main' });
+  const scroll = main.createDiv({ cls: 'pl-timeline-scroll' });
+  const table = scroll.createDiv({ cls: 'pl-timeline-table' });
+  table.style.setProperty('--pl-tl-days', String(days.length));
+  table.style.setProperty('--pl-tl-weeks', String(weeks));
+  renderTimelineHeader(table, days, ctx, weeks);
+
+  const groups = groupScheduled(scheduledInWindow, ctx);
+  if (groups.length === 0) {
+    renderTimelineEmptyRow(table, days, byId, ctx, scheduledOutside);
+  } else {
     for (const { project, tasks } of groups) {
-      const groupRow = table.createDiv({ cls: 'pl-tl-group-row' });
-      groupRow.createSpan({ cls: `pl-project-dot ${accentClass(project.name)}` });
-      groupRow.createSpan({ cls: 'pl-tl-group-name', text: project.name });
-      groupRow.createSpan({
-        cls: 'pl-tl-group-count',
-        text: t(`${tasks.length} 条已排期`, `${tasks.length} scheduled`),
-      });
-
+      renderGroupRow(table, project, tasks.length);
       for (const task of tasks) {
         renderTimelineRow(table, task, days, byId, ctx);
       }
     }
-  } else {
-    container.createDiv({
-      cls: 'pl-tl-empty-window',
-      text: t(
-        '当前 4 周窗口没有已排期需求。可从下方未排期托盘拖入日期列，或切换周查看。',
-        'No scheduled requirements in this 4-week window. Drag one from the tray below or switch weeks.',
-      ),
-    });
+    renderTimelineFiller(table, days, byId, ctx);
   }
-
-  renderTimelineTray(container, unscheduled, ctx);
 }
 
 function groupScheduled(
@@ -173,6 +208,7 @@ function renderTimelineHeader(
   table: HTMLElement,
   days: string[],
   ctx: ViewRenderContext,
+  weekCount: number,
 ): void {
   const head = table.createDiv({ cls: 'pl-tl-head' });
   head.createDiv({
@@ -181,7 +217,7 @@ function renderTimelineHeader(
   });
   const headGrid = head.createDiv({ cls: 'pl-tl-head-grid' });
   const weeks = headGrid.createDiv({ cls: 'pl-tl-weeks' });
-  for (let week = 0; week < 4; week += 1) {
+  for (let week = 0; week < weekCount; week += 1) {
     const start = days[week * 7] ?? '';
     const end = days[week * 7 + 6] ?? '';
     const cell = weeks.createDiv({
@@ -189,7 +225,6 @@ function renderTimelineHeader(
       text: weekRangeLabel(start, end),
     });
     if (ctx.today >= start && ctx.today <= end) cell.classList.add('is-current-week');
-    if (week > 0) cell.classList.add('has-left-border');
   }
 
   const dayRow = headGrid.createDiv({ cls: 'pl-tl-days-head' });
@@ -202,6 +237,22 @@ function renderTimelineHeader(
     cell.createSpan({ cls: 'pl-tl-dow', text: labels[weekdayIndex(iso)] ?? '' });
     cell.createSpan({ cls: 'pl-tl-dom', text: String(Number(iso.slice(8, 10))) });
   }
+}
+
+function renderGroupRow(
+  table: HTMLElement,
+  project: ProjectInfo,
+  count: number,
+): void {
+  const row = table.createDiv({ cls: 'pl-tl-group-row' });
+  const sticky = row.createDiv({ cls: 'pl-tl-group-sticky' });
+  createProjectDot(sticky, project.name);
+  sticky.createSpan({ cls: 'pl-tl-group-name', text: project.name });
+  sticky.createSpan({
+    cls: 'pl-tl-group-count',
+    text: t(`${count} 条`, `${count}`),
+  });
+  row.createDiv({ cls: 'pl-tl-group-rest' });
 }
 
 function renderTimelineRow(
@@ -233,14 +284,6 @@ function renderTimelineRow(
     event.stopPropagation();
     ctx.actions.openTask(task);
   });
-  createDateChip(
-    nameCell,
-    task,
-    ctx.today,
-    ctx.chinese,
-    () => ctx.actions.openDatePicker(task),
-    true,
-  );
 
   const progress = taskProgress(task, byId);
   if (progress.total > 0) {
@@ -252,31 +295,105 @@ function renderTimelineRow(
 
   const daysEl = row.createDiv({ cls: 'pl-tl-days' });
   for (const iso of days) {
-    const classes = ['pl-tl-day'];
-    if (iso === ctx.today) classes.push('is-today');
-    if (weekdayIndex(iso) >= 5) classes.push('is-weekend');
-    const cell = daysEl.createDiv({
-      cls: classes.join(' '),
-      attr: { 'data-date': iso },
-    });
-    cell.addEventListener('dragover', (event) => {
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-      cell.classList.add('is-drop-target');
-    });
-    cell.addEventListener('dragleave', () => {
-      cell.classList.remove('is-drop-target');
-    });
-    cell.addEventListener('drop', (event) => {
-      event.preventDefault();
-      cell.classList.remove('is-drop-target');
-      const id = readDraggedTaskId(event);
-      const dragged = id ? byId.get(id) : undefined;
-      if (dragged) ctx.actions.setDue(dragged, iso);
+    createDayCell(daysEl, iso, ctx, byId, true, task);
+  }
+  renderTimelineBar(daysEl, task, days, ctx);
+}
+
+function createDayCell(
+  parent: HTMLElement,
+  iso: string,
+  ctx: ViewRenderContext,
+  byId: Map<string, TaskNode>,
+  withRowHeight = false,
+  rowTask?: TaskNode,
+): HTMLElement {
+  const classes = ['pl-tl-day'];
+  if (withRowHeight) classes.push('is-row-day');
+  if (iso === ctx.today) classes.push('is-today');
+  if (weekdayIndex(iso) >= 5) classes.push('is-weekend');
+  const cell = parent.createDiv({
+    cls: classes.join(' '),
+    attr: { 'data-date': iso },
+  });
+  if (rowTask && (ctx.isCompactPane || !canUseNativeDrag())) {
+    cell.addClass('is-row-target');
+    cell.setAttr('title', t('改到这一天', 'Move to this day'));
+    cell.addEventListener('click', (event) => {
+      if ((event.target as HTMLElement).closest('button')) return;
+      if (rowTask.due !== iso) ctx.actions.setDue(rowTask, iso);
     });
   }
+  cell.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    cell.classList.add('is-drop-target');
+  });
+  cell.addEventListener('dragleave', () => {
+    cell.classList.remove('is-drop-target');
+  });
+  cell.addEventListener('drop', (event) => {
+    event.preventDefault();
+    cell.classList.remove('is-drop-target');
+    const id = readDraggedTaskId(event);
+    const dragged = id ? byId.get(id) : undefined;
+    if (dragged) ctx.actions.setDue(dragged, iso);
+  });
+  return cell;
+}
 
-  renderTimelineBar(daysEl, task, days, ctx);
+function renderTimelineEmptyRow(
+  table: HTMLElement,
+  days: string[],
+  byId: Map<string, TaskNode>,
+  ctx: ViewRenderContext,
+  scheduledOutside: number,
+): void {
+  const row = table.createDiv({ cls: 'pl-tl-empty-row' });
+  row.createDiv({
+    cls: 'pl-tl-name pl-tl-empty-name',
+    text: t('暂无排期', 'No dates'),
+  });
+  const daysEl = row.createDiv({ cls: 'pl-tl-days pl-tl-empty-days' });
+  for (const iso of days) {
+    createDayCell(daysEl, iso, ctx, byId);
+  }
+  const hint = row.createDiv({ cls: 'pl-tl-empty-hint' });
+  const card = hint.createDiv({ cls: 'pl-tl-empty-card' });
+  const icon = card.createDiv({ cls: 'pl-tl-empty-icon' });
+  setIcon(icon, 'calendar');
+  card.createDiv({
+    cls: 'pl-tl-empty-title',
+    text: scheduledOutside > 0
+      ? t('这一屏还没有排期', 'Nothing scheduled in view')
+      : t('把需求排进这一周', 'Plan this week'),
+  });
+  card.createDiv({
+    cls: 'pl-tl-empty-desc',
+    text: scheduledOutside > 0
+      ? t(
+        `另有 ${scheduledOutside} 条排在其他日期，可切换周查看。`,
+        `${scheduledOutside} scheduled elsewhere — switch weeks to view.`,
+      )
+      : t(
+        '把未排期需求拖到日期列，或点需求上的日历图标选日期。',
+        'Drag an unscheduled requirement onto a day, or use the calendar icon on its row.',
+      ),
+  });
+}
+
+function renderTimelineFiller(
+  table: HTMLElement,
+  days: string[],
+  byId: Map<string, TaskNode>,
+  ctx: ViewRenderContext,
+): void {
+  const row = table.createDiv({ cls: 'pl-tl-fill-row' });
+  row.createDiv({ cls: 'pl-tl-name pl-tl-fill-name' });
+  const daysEl = row.createDiv({ cls: 'pl-tl-days pl-tl-fill-days' });
+  for (const iso of days) {
+    createDayCell(daysEl, iso, ctx, byId);
+  }
 }
 
 function renderTimelineBar(
@@ -286,30 +403,37 @@ function renderTimelineBar(
   ctx: ViewRenderContext,
 ): void {
   const windowStart = days[0];
-  const windowEnd = days[days.length - 1];
-  if (!windowStart || !windowEnd) return;
-  const { start, due } = task;
+  if (!windowStart) return;
+  const range = taskDateRange(task);
+  if (!range) return;
+  const startIndex = diffDays(windowStart, range.start);
+  const endIndex = diffDays(windowStart, range.end);
+  if (endIndex < 0 || startIndex > days.length - 1) return;
 
-  if (start && due && start <= due) {
-    const startIndex = diffDays(windowStart, start);
-    const endIndex = diffDays(windowStart, due);
-    if (endIndex < 0 || startIndex > DAY_COUNT - 1) return;
-    const clippedStart = Math.max(0, startIndex);
-    const clippedEnd = Math.min(DAY_COUNT - 1, endIndex);
-    if (clippedStart > clippedEnd) return;
+  const clippedStart = Math.max(0, startIndex);
+  const clippedEnd = Math.min(days.length - 1, endIndex);
+  if (clippedStart > clippedEnd) return;
 
+  if (startIndex !== endIndex) {
     const bar = daysEl.createEl('button', {
       cls: `pl-tl-bar ${task.checked ? 'is-done' : ''}`.trim(),
       attr: {
         type: 'button',
         title: t(
-          `${formatLongDate(start, true)} 至 ${formatLongDate(due, true)}`,
-          `${formatLongDate(start, false)} – ${formatLongDate(due, false)}`,
+          `${formatLongDate(range.start, true)} 至 ${formatLongDate(range.end, true)}`,
+          `${formatLongDate(range.start, false)} – ${formatLongDate(range.end, false)}`,
         ),
-        'aria-label': t('修改起止日期', 'Edit date range'),
+        'aria-label': t(
+          `起止日期：${formatLongDate(range.start, true)} 至 ${formatLongDate(range.end, true)}`,
+          `Date range: ${formatLongDate(range.start, false)} – ${formatLongDate(range.end, false)}`,
+        ),
       },
     });
     bar.style.gridColumn = `${clippedStart + 1} / ${clippedEnd + 2}`;
+    const visibleDays = clippedEnd - clippedStart + 1;
+    if (visibleDays >= 4) {
+      bar.textContent = `${compactDayLabel(range.start)} – ${compactDayLabel(range.end)}`;
+    }
     bar.addEventListener('click', (event) => {
       event.stopPropagation();
       ctx.actions.openDatePicker(task);
@@ -317,18 +441,17 @@ function renderTimelineBar(
     return;
   }
 
-  const single = due ?? start;
-  if (!single) return;
+  const single = range.start;
   const index = diffDays(windowStart, single);
-  if (index < 0 || index >= DAY_COUNT) return;
-  const isStartOnly = !due && Boolean(start);
+  if (index < 0 || index >= days.length) return;
+  const isStartOnly = !task.due && Boolean(task.start);
+  const label = formatLongDate(single, ctx.chinese);
   const marker = daysEl.createEl('button', {
     cls: `pl-tl-bar pl-tl-marker ${isStartOnly ? 'is-start' : ''} ${task.checked ? 'is-done' : ''}`.trim(),
-    text: '●',
     attr: {
       type: 'button',
-      title: formatLongDate(single, ctx.chinese),
-      'aria-label': formatLongDate(single, ctx.chinese),
+      title: label,
+      'aria-label': label,
     },
   });
   marker.style.gridColumn = `${index + 1} / ${index + 2}`;
@@ -336,26 +459,4 @@ function renderTimelineBar(
     event.stopPropagation();
     ctx.actions.openDatePicker(task);
   });
-}
-
-function renderTimelineTray(
-  parent: HTMLElement,
-  unscheduled: TaskNode[],
-  ctx: ViewRenderContext,
-): void {
-  const tray = parent.createDiv({ cls: 'pl-tray pl-tl-tray' });
-  const head = tray.createDiv({ cls: 'pl-tray-head' });
-  head.createSpan({ cls: 'pl-tray-title', text: t('未排期需求', 'Unscheduled requirements') });
-  head.createSpan({ cls: 'pl-tray-count', text: String(unscheduled.length) });
-  const list = tray.createDiv({ cls: 'pl-tray-list pl-tray-list-horizontal' });
-  if (unscheduled.length === 0) {
-    list.createDiv({
-      cls: 'pl-tray-empty',
-      text: t('没有未排期需求。', 'No unscheduled requirements.'),
-    });
-    return;
-  }
-  for (const task of unscheduled) {
-    createTaskChip(list, task, ctx, { className: 'pl-tray-chip' });
-  }
 }

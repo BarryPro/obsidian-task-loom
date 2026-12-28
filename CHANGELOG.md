@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.1.0 — 2026-12-29
+
+- Rebuilt all four views around a compact, theme-native layout with container-query responsiveness.
+- Timeline now keeps a grouped unscheduled sidebar next to an always-visible 4-week date grid; out-of-window tasks no longer create empty rows.
+- Calendar now shares the grouped unscheduled sidebar, auto-scrolls to today's week when the pane is short, and uses a single hairline month grid.
+- Board, list, and date chips were restyled to reduce visual weight; long requirement titles wrap instead of clipping.
+- Added a collapsible unscheduled sidebar and an explicit "窗口外 N 条" indicator on the timeline.
+- Fixed Obsidian's global button styles overriding backgrounds and centering truncated text in custom rows.
+- Added phone and foldable adaptation driven by pane container queries and resize observation.
+- Timeline now adapts its window to 1 / 2 / 4 weeks and switches to readable per-requirement date strips on narrow panes, falling back to a dense table in short landscape panes.
+- Calendar switches to a dot grid plus selected-day agenda when its main pane is narrow, keeping the agenda visible in short panes without horizontal scrolling.
+- Board uses swipeable snap columns with a bucket jump bar on compact panes; touch devices get explicit "move to" actions in the card menu instead of relying on drag and drop.
+- Added larger touch targets, visible mobile date/more buttons, 16px date inputs, safe-area padding, and touch-friendly day-cell rescheduling on the timeline.
+- Preserved view, filter, selected date, and backlog state across fold / unfold transitions.
+- Restored calendar months in the past that contain no scheduled tasks now snap back to the current month instead of showing an unexplained empty grid.
+- Calendar now shows an empty-state banner when the selected day has no scheduled requirement, with a direct "schedule to this day" action.
+- Added a searchable multi-select task picker to schedule several unscheduled requirements onto the selected day at once, with a date prefill when scheduling from a backlog row.
+- Backlog schedule icons are always visible, touch hints now reference the calendar icon, and the picker modal is touch-friendly with 16px search input on phones.
+- Board settings: configurable "this week / later" boundary (calendar week, next 7/14/30 days) and custom labels for all seven bucket columns, with a one-click "Restore defaults" action that leaves project notes untouched.
+- Custom column labels now flow through board columns, the mobile status jump bar, and card "move to" menu items.
+- Phone and foldable board layout now stacks status sections vertically at ≤860px, collapses empty sections to a title row, and lays cards out in two columns when space allows; the jump bar scrolls vertically and tracks the active section.
+- Fixed Obsidian's global `button` height squeezing multi-line requirement titles to 30px, which caused overlapping meta text in the hierarchy list and clipped card titles in the board.
+- Fixed the mobile hierarchy-list action row extending past the card edge, and removed the duplicated overflow in the narrow list layout.
+- The "Show completed" label now stays visible on phones and foldables; only panes ≤340px fall back to the unlabeled switch.
+- Calendar now stacks under the backlog only on tall panes; short landscape or split panes keep the side-by-side backlog, and short panes use shorter month rows and agenda so more weeks stay visible.
+- Phone backlog panels now show about two rows, and the touch hint reads "点日历安排" instead of a wrapped calendar emoji.
+
 ## 1.0.0 — 2026-12-28
 
 - Initial release.

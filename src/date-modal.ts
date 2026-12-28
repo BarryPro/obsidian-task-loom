@@ -13,6 +13,7 @@ import type { TaskNode } from './types.ts';
 
 export interface DatePickerOptions {
   task: TaskNode;
+  initialDate?: string;
   onPick: (date: string | null) => void | Promise<void>;
 }
 
@@ -47,7 +48,7 @@ export class DatePickerModal extends Modal {
       cls: 'pl-date-input',
       attr: { id: 'task-loom-date-input', type: 'date' },
     });
-    input.value = this.options.task.due ?? todayIso();
+    input.value = this.options.initialDate ?? this.options.task.due ?? todayIso();
     this.inputEl = input;
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
@@ -91,7 +92,15 @@ export class DatePickerModal extends Modal {
       void this.submit(input.value);
     });
 
-    window.setTimeout(() => input.focus(), 0);
+    const touchDevice = typeof window.matchMedia === 'function'
+      && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+    if (touchDevice) {
+      window.setTimeout(() => {
+        if (activeDocument.activeElement === input) input.blur();
+      }, 60);
+    } else {
+      window.setTimeout(() => input.focus(), 0);
+    }
   }
 
   onClose(): void {

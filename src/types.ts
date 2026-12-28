@@ -2,10 +2,23 @@ export type ViewMode = 'list' | 'board' | 'calendar' | 'timeline';
 
 export type ScanMode = 'project-home' | 'all-notes';
 
+export type BoardBucket =
+  | 'overdue'
+  | 'today'
+  | 'tomorrow'
+  | 'this-week'
+  | 'later'
+  | 'no-date'
+  | 'done';
+
+export type ThisWeekMode = 'calendar-week' | 'next-7' | 'next-14' | 'next-30';
+
 export interface TaskLoomSettings {
   projectsFolder: string;
   excludedFolders: string[];
   scanMode: ScanMode;
+  thisWeekMode: ThisWeekMode;
+  boardLabels: Partial<Record<BoardBucket, string>>;
 }
 
 export const DEFAULT_PROJECTS_FOLDER = '1-Projects 项目';
@@ -18,6 +31,8 @@ export const DEFAULT_SETTINGS: TaskLoomSettings = {
     '2-Areas 领域/280-Relationship 人脉',
   ],
   scanMode: 'project-home',
+  thisWeekMode: 'calendar-week',
+  boardLabels: {},
 };
 
 export interface ProjectInfo {
@@ -54,20 +69,13 @@ export interface ParsedNote {
   tasks: TaskNode[];
 }
 
-export type BoardBucket =
-  | 'overdue'
-  | 'today'
-  | 'tomorrow'
-  | 'this-week'
-  | 'later'
-  | 'no-date'
-  | 'done';
-
 export interface GalleryState {
   viewMode: ViewMode;
   projectFilter: string;
   showCompleted: boolean;
+  showBacklog?: boolean;
   calendarMonth: string | null;
+  selectedDate?: string | null;
   timelineOffsetWeeks: number;
   collapsedIds: string[];
 }

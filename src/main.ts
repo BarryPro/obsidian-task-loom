@@ -1,5 +1,11 @@
 import { Notice, Plugin, TFile } from 'obsidian';
-import { bucketDropDate, isValidIsoDate, todayIso } from './dates.ts';
+import { normalizeBoardLabels } from './board.ts';
+import {
+  bucketDropDate,
+  isValidIsoDate,
+  normalizeThisWeekMode,
+  todayIso,
+} from './dates.ts';
 import { t } from './i18n.ts';
 import { TaskStore } from './store.ts';
 import { TaskLoomSettingTab } from './settings.ts';
@@ -20,6 +26,7 @@ function cloneDefaults(): TaskLoomSettings {
   return {
     ...DEFAULT_SETTINGS,
     excludedFolders: [...DEFAULT_SETTINGS.excludedFolders],
+    boardLabels: { ...DEFAULT_SETTINGS.boardLabels },
   };
 }
 
@@ -121,6 +128,58 @@ export default class TaskLoomPlugin extends Plugin {
     );
   }
 
+  async setTasksDue(tasks: TaskNode[], date: string): Promise<boolean> {
+    if (!isValidIsoDate(date)) {
+      new Notice(t('日期格式无效。', 'Invalid date.'));
+      return false;
+    }
+    const unique = new Map<string, TaskNode>();
+    for (const task of tasks) unique.set(task.id, task);
+    const byFile = new Map<string, TaskNode[]>();
+    for (const task of unique.values()) {
+      const entries = byFile.get(task.filePath) ?? [];
+      entries.push(task);
+      byFile.set(task.filePath, entries);
+    }
+    try {
+      for (const [filePath, fileTasks] of byFile) {
+        const file = this.app.vault.getAbstractFileByPath(filePath);
+        if (!(file instanceof TFile)) {
+          new Notice(t('找不到原笔记，可能已被移动或删除。', 'The source note was moved or deleted.'));
+          return false;
+        }
+        await this.app.vault.process(file, (content) => {
+          let next = content;
+          for (const task of fileTasks) {
+            const updated = rewriteLine(
+              next,
+              task.line,
+              task.rawLine,
+              (line) => setDueDateInLine(line, date),
+            );
+            if (updated === null) {
+              throw new Error('Task line changed or could not be found');
+            }
+            next = updated;
+          }
+          return next;
+        });
+      }
+      await this.store.rebuild();
+      return true;
+    } catch (error) {
+      console.error('Task Loom: batch scheduling failed', error);
+      new Notice(
+        t(
+          '安排任务失败：任务所在行已变化，请刷新后重试。',
+          'Could not schedule the tasks. Refresh and try again.',
+        ),
+      );
+      void this.store.rebuild();
+      return false;
+    }
+  }
+
   async moveTaskToBucket(task: TaskNode, bucket: BoardBucket): Promise<void> {
     if (bucket === 'done') {
       if (!task.checked) {
@@ -134,7 +193,7 @@ export default class TaskLoomPlugin extends Plugin {
     }
     if (bucket === 'overdue') return;
 
-    const targetDate = bucketDropDate(bucket, todayIso());
+    const targetDate = bucketDropDate(bucket, todayIso(), this.settings.thisWeekMode);
     if (targetDate === undefined) return;
     await this.updateTaskLine(
       task,
@@ -189,6 +248,8 @@ export default class TaskLoomPlugin extends Plugin {
     next.excludedFolders = next.excludedFolders
       .map((folder) => folder.trim())
       .filter((folder) => folder.length > 0);
+    next.thisWeekMode = normalizeThisWeekMode(next.thisWeekMode);
+    next.boardLabels = normalizeBoardLabels(next.boardLabels);
     this.settings = next;
     await this.saveData(this.settings);
     await this.store.rebuild();
@@ -211,6 +272,8 @@ export default class TaskLoomPlugin extends Plugin {
         : DEFAULT_PROJECTS_FOLDER,
       scanMode: saved?.scanMode === 'all-notes' ? 'all-notes' : 'project-home',
       excludedFolders: excluded,
+      thisWeekMode: normalizeThisWeekMode(saved?.thisWeekMode),
+      boardLabels: normalizeBoardLabels(saved?.boardLabels),
     };
   }
 

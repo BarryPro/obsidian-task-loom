@@ -7,11 +7,15 @@ import {
   buildMonthGrid,
   endOfWeek,
   formatShortDate,
+  isStaleCalendarMonth,
   isValidIsoDate,
+  laterBucketStart,
   monthStart,
+  normalizeThisWeekMode,
   parseIsoDate,
   shiftMonth,
   startOfWeek,
+  thisWeekCutoff,
   weekdayIndex,
 } from '../src/dates.ts';
 
@@ -64,4 +68,40 @@ test('board buckets and drop targets map to useful dates', () => {
   assert.equal(bucketDropDate('no-date', TODAY), null);
   assert.equal(bucketDropDate('overdue', TODAY), undefined);
   assert.equal(bucketDropDate('done', TODAY), undefined);
+});
+
+test('configurable this-week modes change grouping and drop boundaries', () => {
+  assert.equal(thisWeekCutoff(TODAY, 'calendar-week'), '2027-01-03');
+  assert.equal(thisWeekCutoff(TODAY, 'next-7'), '2027-01-03');
+  assert.equal(thisWeekCutoff(TODAY, 'next-14'), '2027-01-10');
+  assert.equal(thisWeekCutoff(TODAY, 'next-30'), '2027-01-26');
+  assert.equal(laterBucketStart(TODAY, 'next-14'), '2027-01-11');
+
+  assert.equal(boardBucket({ checked: false, due: '2027-01-05' }, TODAY, 'next-7'), 'later');
+  assert.equal(boardBucket({ checked: false, due: '2027-01-05' }, TODAY, 'next-14'), 'this-week');
+  assert.equal(bucketDropDate('this-week', TODAY, 'next-14'), '2027-01-10');
+  assert.equal(bucketDropDate('later', TODAY, 'next-14'), '2027-01-11');
+
+  const sunday = '2027-01-03';
+  assert.equal(laterBucketStart(sunday, 'calendar-week'), '2027-01-05');
+  assert.equal(bucketDropDate('later', sunday, 'calendar-week'), '2027-01-05');
+  assert.equal(boardBucket({ checked: false, due: '2027-01-04' }, sunday, 'calendar-week'), 'tomorrow');
+  assert.equal(boardBucket({ checked: false, due: '2027-01-05' }, sunday, 'calendar-week'), 'later');
+});
+
+test('normalizes persisted this-week mode values', () => {
+  assert.equal(normalizeThisWeekMode('next-14'), 'next-14');
+  assert.equal(normalizeThisWeekMode('next-30'), 'next-30');
+  assert.equal(normalizeThisWeekMode('unknown'), 'calendar-week');
+  assert.equal(normalizeThisWeekMode(undefined), 'calendar-week');
+});
+
+test('resets a restored calendar month only when it is in the past and empty', () => {
+  const unscheduled = [{ due: null }, { due: '2026-12-30' }];
+  assert.equal(isStaleCalendarMonth('2026-08-01', TODAY, unscheduled), true);
+  assert.equal(isStaleCalendarMonth('2026-08-01', TODAY, [{ due: '2026-08-15' }]), false);
+  assert.equal(isStaleCalendarMonth('2026-12-01', TODAY, unscheduled), false);
+  assert.equal(isStaleCalendarMonth('2027-01-01', TODAY, unscheduled), false);
+  assert.equal(isStaleCalendarMonth('2026-08-01', TODAY, []), true);
+  assert.equal(isStaleCalendarMonth('not-a-date', TODAY, unscheduled), false);
 });
