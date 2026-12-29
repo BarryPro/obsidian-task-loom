@@ -261,10 +261,11 @@ function renderRequirementRow(
   }
 
   createIconButton(
-    actions,
+    main,
     'ellipsis',
     t('更多操作', 'More actions'),
     (event) => ctx.actions.openMenu(event, task),
+    'pl-req-more',
   );
 
   if (children.length > 0 && !collapsed) {

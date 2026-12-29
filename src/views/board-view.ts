@@ -104,8 +104,9 @@ export function renderBoardView(host: HTMLElement, ctx: ViewRenderContext): void
 
   for (const bucket of buckets) {
     const cards = grouped.get(bucket) ?? [];
+    const hideWhenEmpty = cards.length === 0 && (bucket !== 'done' || doneTotal === 0);
     const column = board.createDiv({
-      cls: `pl-board-col pl-bucket-${bucket}${cards.length === 0 ? ' is-empty' : ''}`,
+      cls: `pl-board-col pl-bucket-${bucket}${cards.length === 0 ? ' is-empty' : ''}${hideWhenEmpty ? ' is-empty-blank' : ''}`,
       attr: { 'data-bucket': bucket },
     });
     const header = column.createDiv({ cls: 'pl-board-col-head' });
@@ -147,7 +148,7 @@ export function renderBoardView(host: HTMLElement, ctx: ViewRenderContext): void
       let emptyText = t('暂无任务', 'No tasks');
       if (bucket === 'done' && !ctx.showCompleted && doneTotal > 0) {
         emptyText = t(
-          `已完成 ${doneTotal} 条，打开“显示已完成”查看`,
+          `已完成 ${doneTotal} 条，打开上方“已完成”开关查看`,
           `${doneTotal} completed. Turn on Show completed to view.`,
         );
       } else if (bucket !== 'overdue' && bucket !== 'done' && cards.length === 0) {
@@ -183,6 +184,75 @@ function bindBucketJump(
       button.setAttribute('aria-pressed', String(active));
     }
   };
+  const columnFor = (bucket: BoardBucket): HTMLElement | null =>
+    board.querySelector<HTMLElement>(`.pl-board-col[data-bucket="${bucket}"]`);
+  const isVisible = (el: HTMLElement): boolean =>
+    el.getClientRects().length > 0 && el.getBoundingClientRect().height > 0;
+  const revealButton = (button: HTMLElement): void => {
+    const buttonRect = button.getBoundingClientRect();
+    const jumpRect = jump.getBoundingClientRect();
+    const margin = 16;
+    if (buttonRect.left >= jumpRect.left + margin && buttonRect.right <= jumpRect.right - margin) {
+      return;
+    }
+    jump.scrollTo({
+      left: jump.scrollLeft + (buttonRect.left - jumpRect.left)
+        - (jump.clientWidth - buttonRect.width) / 2,
+      behavior: 'smooth',
+    });
+  };
+  let lastActive: BoardBucket | null = null;
+  const updateActive = (): void => {
+    const boardRect = board.getBoundingClientRect();
+    const vertical = verticalScroll();
+    const padding = Number.parseFloat(
+      getComputedStyle(board)[vertical ? 'paddingTop' : 'paddingLeft'],
+    ) || 0;
+    let active: BoardBucket | null = null;
+    if (vertical) {
+      const threshold = boardRect.top + padding + 12;
+      for (const bucket of buckets) {
+        const column = columnFor(bucket);
+        if (!column || !isVisible(column)) continue;
+        if (column.getBoundingClientRect().top <= threshold) active = bucket;
+      }
+      if (!active) {
+        for (const bucket of buckets) {
+          const column = columnFor(bucket);
+          if (column && isVisible(column)) {
+            active = bucket;
+            break;
+          }
+        }
+      }
+      if (board.scrollTop + board.clientHeight >= board.scrollHeight - 2) {
+        for (const bucket of buckets) {
+          const column = columnFor(bucket);
+          if (!column || !isVisible(column)) continue;
+          if (column.getBoundingClientRect().bottom > boardRect.top + padding + 1) {
+            active = bucket;
+          }
+        }
+      }
+    } else {
+      let closestDistance = Number.POSITIVE_INFINITY;
+      for (const bucket of buckets) {
+        const column = columnFor(bucket);
+        if (!column || !isVisible(column)) continue;
+        const distance = Math.abs(column.getBoundingClientRect().left - boardRect.left - padding);
+        if (distance < closestDistance) {
+          active = bucket;
+          closestDistance = distance;
+        }
+      }
+    }
+    if (active && active !== lastActive) {
+      lastActive = active;
+      setActive(active);
+      const button = buttons.get(active);
+      if (button) revealButton(button);
+    }
+  };
 
   for (const bucket of buckets) {
     const count = bucket === 'done' && !ctx.showCompleted
@@ -196,12 +266,14 @@ function bindBucketJump(
       text: boardBucketLabel(bucket, ctx.boardLabels, ctx.chinese),
     });
     button.createSpan({ cls: 'pl-board-jump-count', text: String(count) });
+    if (count === 0) {
+      button.disabled = true;
+      button.classList.add('is-empty');
+    }
     button.addEventListener('click', () => {
+      const column = columnFor(bucket);
+      if (!column || !isVisible(column)) return;
       setActive(bucket);
-      const column = board.querySelector<HTMLElement>(
-        `.pl-board-col[data-bucket="${bucket}"]`,
-      );
-      if (!column) return;
       const boardRect = board.getBoundingClientRect();
       const columnRect = column.getBoundingClientRect();
       if (verticalScroll()) {
@@ -226,35 +298,14 @@ function bindBucketJump(
 
   const firstBucket = buckets[0];
   if (!firstBucket) return;
-  setActive(firstBucket);
+  updateActive();
   let frame: number | null = null;
   board.addEventListener('scroll', () => {
     if (frame !== null) window.cancelAnimationFrame(frame);
     frame = window.requestAnimationFrame(() => {
       frame = null;
       if (!board.isConnected) return;
-      const boardRect = board.getBoundingClientRect();
-      const vertical = verticalScroll();
-      const padding = Number.parseFloat(
-        getComputedStyle(board)[vertical ? 'paddingTop' : 'paddingLeft'],
-      ) || 0;
-      let closest = firstBucket;
-      let closestDistance = Number.POSITIVE_INFINITY;
-      for (const bucket of buckets) {
-        const column = board.querySelector<HTMLElement>(
-          `.pl-board-col[data-bucket="${bucket}"]`,
-        );
-        if (!column) continue;
-        const columnRect = column.getBoundingClientRect();
-        const distance = vertical
-          ? Math.abs(columnRect.top - boardRect.top - padding)
-          : Math.abs(columnRect.left - boardRect.left - padding);
-        if (distance < closestDistance) {
-          closest = bucket;
-          closestDistance = distance;
-        }
-      }
-      setActive(closest);
+      updateActive();
     });
   }, { passive: true });
 }

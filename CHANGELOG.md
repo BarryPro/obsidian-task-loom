@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 — 2026-12-29
+
+- Reworked the phone layout into a compact, flat mobile-native design: the header drops the duplicate brand row, puts the four-view segmented switch on the first row, and keeps project filter, completed toggle, and refresh on the second row.
+- Board sections on phones are now flat groups with sticky headers; empty buckets are hidden and their jump chips are dimmed. The status jump strip is quieter and automatically scrolls the active bucket into view.
+- Board tasks on phones are now compact two-line rows: checkbox and title on top, project/section meta inline with the date chip below, hairline separators instead of nested bordered cards. Completed buckets show their hint message again.
+- The hierarchy list on phones is now a flat list with the `⋯` menu beside the title, date chips below the title, and hairline separators instead of card shadows.
+- Added bottom safe-area spacing for Obsidian's floating mobile navbar (`--navbar-height` / `--navbar-bottom-offset`, minimum 72px on mobile), so the last task is no longer hidden behind the navbar.
+- Enlarged the touch hit area of the `⋯` buttons on cards and list rows.
+
 ## 1.5.0 — 2026-12-29
 
 - Added touch long-press drag for phones, foldables, and tablets: hold a task for about 0.4 seconds, then drag backlog rows, calendar agenda chips, board cards, or timeline rows to a date or board column; completion and `📅` dates write back to the original Markdown line.

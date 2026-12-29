@@ -178,7 +178,7 @@ export class TaskLoomView extends ItemView {
       this.isCompactPane = width <= 940;
       this.contentEl.classList.toggle('is-narrow-pane', width <= 600);
       this.contentEl.classList.toggle('is-compact-pane', width <= 760);
-      this.contentEl.classList.toggle('is-stacked-pane', width <= 860);
+      this.contentEl.classList.toggle('is-stacked-pane', width <= 760);
       this.contentEl.classList.toggle('is-timeline-1w', this.timelineWeeks === 1);
       this.contentEl.classList.toggle('is-timeline-2w', this.timelineWeeks === 2);
       this.contentEl.classList.toggle('is-timeline-4w', this.timelineWeeks === 4);
@@ -367,8 +367,12 @@ export class TaskLoomView extends ItemView {
     const track = button.createSpan({ cls: 'pl-switch-track' });
     track.createSpan({ cls: 'pl-switch-thumb' });
     button.createSpan({
-      cls: 'pl-switch-label',
+      cls: 'pl-switch-label pl-switch-label-full',
       text: t('显示已完成', 'Show completed'),
+    });
+    button.createSpan({
+      cls: 'pl-switch-label pl-switch-label-short',
+      text: t('已完成', 'Done'),
     });
     button.addEventListener('click', () => {
       this.showCompleted = !this.showCompleted;
