@@ -103,6 +103,7 @@ export function parseMarkdownTasks(
     }
     const parent = taskStack[taskStack.length - 1] ?? null;
     const id = `${filePath}:${lineIndex}`;
+    const sectionPath = headingStack.map((heading) => heading.title);
     const task: TaskNode = {
       id,
       filePath,
@@ -118,7 +119,8 @@ export function parseMarkdownTasks(
       project,
       projectPath,
       noteTitle,
-      section: headingStack.map((heading) => heading.title).join(' / '),
+      section: sectionPath.join(' / '),
+      sectionPath,
       parentId: parent?.id ?? null,
       children: [],
       depth: parent ? parent.depth + 1 : 0,

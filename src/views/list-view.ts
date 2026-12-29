@@ -1,7 +1,6 @@
 import { t } from '../i18n.ts';
 import {
   directChildren,
-  descendantTasks,
   isRequirement,
   taskMap,
   taskProgress,
@@ -18,6 +17,11 @@ import {
   renderEmpty,
 } from './context.ts';
 import type { ViewRenderContext } from './context.ts';
+import {
+  groupRequirementsBySection,
+  projectCollapseKey,
+} from './tree-model.ts';
+import type { SectionGroup } from './tree-model.ts';
 
 export function renderListView(host: HTMLElement, ctx: ViewRenderContext): void {
   const root = host.createDiv({ cls: 'pl-list-view' });
@@ -80,11 +84,23 @@ function renderProjectGroup(
   byId: Map<string, TaskNode>,
   ctx: ViewRenderContext,
 ): void {
+  const collapseKey = projectCollapseKey(project.name);
+  const collapsed = ctx.collapsedIds.has(collapseKey);
   const section = host.createEl('section', {
-    cls: 'pl-project',
+    cls: `pl-project ${collapsed ? 'is-collapsed' : ''}`.trim(),
     attr: { 'data-project': project.name },
   });
   const head = section.createDiv({ cls: 'pl-project-head' });
+  const toggle = createIconButton(
+    head,
+    collapsed ? 'chevron-right' : 'chevron-down',
+    collapsed
+      ? t(`展开项目：${project.name}`, `Expand project: ${project.name}`)
+      : t(`收起项目：${project.name}`, `Collapse project: ${project.name}`),
+    () => ctx.toggleCollapsed(collapseKey),
+    'pl-tree-toggle pl-project-toggle',
+  );
+  toggle.setAttribute('aria-expanded', String(!collapsed));
   createProjectDot(head, project.name);
   head.createEl('h2', { cls: 'pl-project-name', text: project.name });
 
@@ -98,12 +114,12 @@ function renderProjectGroup(
 
   const openCount = requirements.filter((requirement) => !requirement.checked).length;
   const doneCount = requirements.length - openCount;
-  const summaryParts = [
-    t(`${openCount} 条未完成`, `${openCount} open`),
-  ];
+  const summaryParts = [t(`${openCount} 条未完成`, `${openCount} open`)];
   if (doneCount > 0) summaryParts.push(t(`${doneCount} 条已完成`, `${doneCount} done`));
   if (checklistTotal > 0) {
-    summaryParts.push(t(`checklist ${checklistDone}/${checklistTotal}`, `checklist ${checklistDone}/${checklistTotal}`));
+    summaryParts.push(
+      t(`checklist ${checklistDone}/${checklistTotal}`, `checklist ${checklistDone}/${checklistTotal}`),
+    );
   }
   head.createSpan({ cls: 'pl-project-summary', text: summaryParts.join(' · ') });
 
@@ -117,8 +133,55 @@ function renderProjectGroup(
     );
   }
 
-  const list = section.createDiv({ cls: 'pl-req-list' });
-  for (const requirement of requirements) {
+  if (collapsed) return;
+
+  const sectionGroups = groupRequirementsBySection(requirements, project.name);
+  for (const group of sectionGroups) {
+    if (!group.label) {
+      const list = section.createDiv({ cls: 'pl-req-list' });
+      for (const requirement of group.tasks) {
+        renderRequirementRow(list, requirement, byId, ctx);
+      }
+      continue;
+    }
+    renderSectionGroup(section, group, byId, ctx);
+  }
+}
+
+function renderSectionGroup(
+  host: HTMLElement,
+  group: SectionGroup,
+  byId: Map<string, TaskNode>,
+  ctx: ViewRenderContext,
+): void {
+  const collapsed = ctx.collapsedIds.has(group.key);
+  const wrap = host.createDiv({ cls: `pl-section ${collapsed ? 'is-collapsed' : ''}`.trim() });
+  const head = wrap.createDiv({ cls: 'pl-section-head' });
+  const toggle = createIconButton(
+    head,
+    collapsed ? 'chevron-right' : 'chevron-down',
+    collapsed
+      ? t(`展开分组：${group.fullLabel || group.label}`, `Expand group: ${group.fullLabel || group.label}`)
+      : t(`收起分组：${group.fullLabel || group.label}`, `Collapse group: ${group.fullLabel || group.label}`),
+    () => ctx.toggleCollapsed(group.key),
+    'pl-tree-toggle pl-section-toggle',
+  );
+  toggle.setAttribute('aria-expanded', String(!collapsed));
+  head.createSpan({
+    cls: 'pl-section-label',
+    text: group.label,
+    attr: { title: group.fullLabel || group.label },
+  });
+  const openCount = group.tasks.filter((task) => !task.checked).length;
+  head.createSpan({
+    cls: 'pl-section-count',
+    text: t(`${openCount} 条`, `${openCount} open`),
+  });
+
+  if (collapsed) return;
+
+  const list = wrap.createDiv({ cls: 'pl-req-list' });
+  for (const requirement of group.tasks) {
     renderRequirementRow(list, requirement, byId, ctx);
   }
 }
@@ -130,12 +193,11 @@ function renderRequirementRow(
   ctx: ViewRenderContext,
 ): void {
   const children = directChildren(task, byId);
-  const descendants = descendantTasks(task, byId);
   const progress = taskProgress(task, byId);
   const collapsed = children.length > 0 && ctx.collapsedIds.has(task.id);
 
   const card = parent.createEl('article', {
-    cls: `pl-req ${task.checked ? 'is-done' : ''}`.trim(),
+    cls: `pl-req ${task.checked ? 'is-done' : ''} ${children.length > 0 ? 'has-children' : ''}`.trim(),
     attr: { 'data-task-id': task.id },
   });
   const main = card.createDiv({ cls: 'pl-req-main' });
@@ -159,11 +221,8 @@ function renderRequirementRow(
     ctx.actions.openTask(task);
   });
 
-  if (task.section || (task.noteTitle && task.noteTitle !== task.project) || progress.total > 0) {
+  if ((task.noteTitle && task.noteTitle !== task.project) || progress.total > 0) {
     const meta = content.createDiv({ cls: 'pl-req-meta' });
-    if (task.section) {
-      meta.createSpan({ cls: 'pl-meta-item', text: task.section });
-    }
     if (task.noteTitle && task.noteTitle !== task.project) {
       meta.createSpan({ cls: 'pl-meta-item', text: task.noteTitle });
     }
@@ -176,13 +235,14 @@ function renderRequirementRow(
   createDateChip(actions, task, ctx);
 
   if (children.length > 0) {
-    createIconButton(
+    const toggle = createIconButton(
       actions,
       collapsed ? 'chevron-right' : 'chevron-down',
       collapsed ? t('展开 checklist', 'Expand checklist') : t('收起 checklist', 'Collapse checklist'),
       () => ctx.toggleCollapsed(task.id),
       'pl-collapse-btn',
     );
+    toggle.setAttribute('aria-expanded', String(!collapsed));
   }
 
   createIconButton(
@@ -192,24 +252,42 @@ function renderRequirementRow(
     (event) => ctx.actions.openMenu(event, task),
   );
 
-  if (descendants.length > 0 && !collapsed) {
-    const checklist = card.createDiv({ cls: 'pl-child-list' });
-    for (const child of descendants) {
-      renderChecklistRow(checklist, child, ctx);
+  if (children.length > 0 && !collapsed) {
+    const subtree = card.createDiv({ cls: 'pl-tree-children pl-req-children' });
+    for (const child of children) {
+      renderChecklistNode(subtree, child, byId, ctx);
     }
   }
 }
 
-function renderChecklistRow(
+function renderChecklistNode(
   parent: HTMLElement,
   task: TaskNode,
+  byId: Map<string, TaskNode>,
   ctx: ViewRenderContext,
 ): void {
-  const depth = Math.min(Math.max(task.depth, 1), 6);
-  const row = parent.createDiv({
-    cls: `pl-child pl-indent-${depth} ${task.checked ? 'is-done' : ''}`.trim(),
+  const children = directChildren(task, byId);
+  const collapsed = children.length > 0 && ctx.collapsedIds.has(task.id);
+  const node = parent.createDiv({
+    cls: `pl-tree-node ${task.checked ? 'is-done' : ''}`.trim(),
+  });
+  const row = node.createDiv({
+    cls: `pl-child ${task.checked ? 'is-done' : ''}`.trim(),
     attr: { 'data-task-id': task.id },
   });
+
+  if (children.length > 0) {
+    const toggle = createIconButton(
+      row,
+      collapsed ? 'chevron-right' : 'chevron-down',
+      collapsed ? t('展开子任务', 'Expand subtasks') : t('收起子任务', 'Collapse subtasks'),
+      () => ctx.toggleCollapsed(task.id),
+      'pl-tree-toggle pl-child-toggle',
+    );
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+  } else {
+    row.createSpan({ cls: 'pl-child-toggle-spacer' });
+  }
 
   createCheckButton(
     row,
@@ -235,5 +313,12 @@ function renderChecklistRow(
       cls: 'pl-child-date',
       text: task.due.slice(5),
     });
+  }
+
+  if (children.length > 0 && !collapsed) {
+    const subtree = node.createDiv({ cls: 'pl-tree-children' });
+    for (const child of children) {
+      renderChecklistNode(subtree, child, byId, ctx);
+    }
   }
 }

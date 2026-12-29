@@ -57,6 +57,7 @@ export interface TaskNode {
   projectPath: string;
   noteTitle: string;
   section: string;
+  sectionPath: string[];
   parentId: string | null;
   children: string[];
   depth: number;

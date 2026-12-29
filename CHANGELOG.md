@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 — 2026-12-29
+
+- Rebuilt the hierarchy view as a real tree: project → heading section group → requirement → nested checklists.
+- Requirements are grouped by their Markdown heading path (for example "主线 A · 模型服务底座") in document order, with the deepest heading as the branch label.
+- Every tree level is collapsible: projects, section groups, requirements, and checklist items, including nested subtrees, with collapse state preserved in the workspace.
+- Checklist children now render recursively with their own collapse toggles and indent guide lines instead of a flattened descendant list.
+
 ## 1.1.0 — 2026-12-29
 
 - Rebuilt all four views around a compact, theme-native layout with container-query responsiveness.
