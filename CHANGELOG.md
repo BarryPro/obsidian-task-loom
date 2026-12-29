@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 — 2026-12-29
+
+- Added touch long-press drag for phones, foldables, and tablets: hold a task for about 0.4 seconds, then drag backlog rows, calendar agenda chips, board cards, or timeline rows to a date or board column; completion and `📅` dates write back to the original Markdown line.
+- Added a floating drag card with the task title and destination hint, drop-target highlighting, edge auto-scroll inside scrollable views, haptic feedback, and click suppression so a long press does not open the task preview.
+- Releasing after a long press without moving leaves the task unchanged, and moving the finger before the hold threshold still scrolls normally.
+- Added a "Touch interaction → Long-press drag to move tasks" setting (default on); when disabled, the existing card menu, date picker, and timeline day-cell tap flows remain available.
+- Updated backlog and empty-board hints to reflect long-press drag on touch devices.
+
 ## 1.4.0 — 2026-12-29
 
 - Replaced the right-sidebar preview with an in-view slide-over preview drawer: it overlays the Task Loom view from the right, stays wide enough to read, and leaves the user's existing right sidebar layout untouched.

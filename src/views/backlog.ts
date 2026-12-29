@@ -101,7 +101,7 @@ function renderBacklogRow(
       title: `${task.project} · ${titleText}`,
     },
   });
-  makeDraggable(row, task);
+  makeDraggable(row, task, ctx);
 
   createCheckButton(
     row,

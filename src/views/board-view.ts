@@ -153,7 +153,9 @@ export function renderBoardView(host: HTMLElement, ctx: ViewRenderContext): void
       } else if (bucket !== 'overdue' && bucket !== 'done' && cards.length === 0) {
         emptyText = canUseNativeDrag()
           ? t('拖到这里排期', 'Drop here to schedule')
-          : t('从卡片菜单移入', 'Move here from a card menu');
+          : ctx.touchDragEnabled
+            ? t('长按卡片拖到这里', 'Hold and drag a card here')
+            : t('从卡片菜单移入', 'Move here from a card menu');
       }
       cardsEl.createDiv({ cls: 'pl-board-empty', text: emptyText });
     } else {
@@ -267,7 +269,7 @@ function renderBoardCard(
     cls: `pl-card ${accentClass(task.project)} ${task.checked ? 'is-done' : ''}`.trim(),
     attr: { 'data-task-id': task.id },
   });
-  makeDraggable(card, task);
+  makeDraggable(card, task, ctx);
 
   const top = card.createDiv({ cls: 'pl-card-top' });
   createCheckButton(

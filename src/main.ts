@@ -11,6 +11,7 @@ import { normalizeOpenFileMode, shouldOpenInDrawer } from './open-mode.ts';
 import type { OpenFileMode } from './open-mode.ts';
 import { TaskStore } from './store.ts';
 import { TaskLoomSettingTab } from './settings.ts';
+import { normalizeTouchDragSetting } from './views/touch-drag.ts';
 import {
   DEFAULT_PROJECTS_FOLDER,
   DEFAULT_SETTINGS,
@@ -298,6 +299,7 @@ export default class TaskLoomPlugin extends Plugin {
     next.thisWeekMode = normalizeThisWeekMode(next.thisWeekMode);
     next.boardLabels = normalizeBoardLabels(next.boardLabels);
     next.openMode = normalizeOpenFileMode(next.openMode);
+    next.touchDrag = normalizeTouchDragSetting(next.touchDrag);
     this.settings = next;
     await this.saveData(this.settings);
     await this.store.rebuild();
@@ -323,6 +325,7 @@ export default class TaskLoomPlugin extends Plugin {
       thisWeekMode: normalizeThisWeekMode(saved?.thisWeekMode),
       boardLabels: normalizeBoardLabels(saved?.boardLabels),
       openMode: normalizeOpenFileMode(saved?.openMode),
+      touchDrag: normalizeTouchDragSetting(saved?.touchDrag),
     };
   }
 

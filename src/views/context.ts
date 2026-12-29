@@ -1,6 +1,7 @@
 import type { App } from 'obsidian';
 import { setIcon } from 'obsidian';
-import { formatLongDate, formatShortDate } from '../dates.ts';
+import { boardBucketLabel } from '../board.ts';
+import { boardBucket, formatLongDate, formatShortDate } from '../dates.ts';
 import { t } from '../i18n.ts';
 import type {
   BoardBucket,
@@ -8,6 +9,7 @@ import type {
   TaskNode,
   ThisWeekMode,
 } from '../types.ts';
+import { attachTouchLongPressDrag } from './touch-drag.ts';
 
 export const ALL_PROJECTS = '__all__';
 export const TASK_MIME = 'application/x-task-loom-task';
@@ -32,6 +34,7 @@ export interface ViewRenderContext {
   showCompleted: boolean;
   showBacklog: boolean;
   isCompactPane: boolean;
+  touchDragEnabled: boolean;
   today: string;
   chinese: boolean;
   thisWeekMode: ThisWeekMode;
@@ -196,18 +199,42 @@ export function canUseNativeDrag(): boolean {
   return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 }
 
-export function makeDraggable(element: HTMLElement, task: TaskNode): void {
-  if (!canUseNativeDrag()) return;
-  element.draggable = true;
-  element.addEventListener('dragstart', (event) => {
-    if (!event.dataTransfer) return;
-    event.dataTransfer.setData(TASK_MIME, task.id);
-    event.dataTransfer.setData('text/plain', task.id);
-    event.dataTransfer.effectAllowed = 'move';
-    element.classList.add('is-dragging');
-  });
-  element.addEventListener('dragend', () => {
-    element.classList.remove('is-dragging');
+export function makeDraggable(
+  element: HTMLElement,
+  task: TaskNode,
+  ctx: ViewRenderContext,
+): void {
+  if (canUseNativeDrag()) {
+    element.draggable = true;
+    element.addEventListener('dragstart', (event) => {
+      if (!event.dataTransfer) return;
+      event.dataTransfer.setData(TASK_MIME, task.id);
+      event.dataTransfer.setData('text/plain', task.id);
+      event.dataTransfer.effectAllowed = 'move';
+      element.classList.add('is-dragging');
+    });
+    element.addEventListener('dragend', () => {
+      element.classList.remove('is-dragging');
+    });
+  }
+  if (!ctx.touchDragEnabled) return;
+  const title = task.displayText || t('（未命名需求）', '(Untitled requirement)');
+  const currentBucket = boardBucket(task, ctx.today, ctx.thisWeekMode);
+  attachTouchLongPressDrag(element, {
+    title,
+    hint: t('拖到日期或状态列', 'Drag to a date or column'),
+    dateHint: (iso) => t(`改到 ${formatShortDate(iso)}`, `Move to ${formatShortDate(iso)}`),
+    bucketHint: (bucket) => t(
+      `移到${boardBucketLabel(bucket, ctx.boardLabels, ctx.chinese)}`,
+      `Move to ${boardBucketLabel(bucket, ctx.boardLabels, ctx.chinese)}`,
+    ),
+    onDropDate: (iso) => {
+      if (task.due !== iso) ctx.actions.setDue(task, iso);
+    },
+    onDropBucket: (bucket) => {
+      if (bucket === currentBucket) return;
+      ctx.actions.moveToBucket(task, bucket);
+    },
   });
 }
 
@@ -231,7 +258,7 @@ export function createTaskChip(
     cls: classes.join(' '),
     attr: { 'data-task-id': task.id },
   });
-  makeDraggable(chip, task);
+  makeDraggable(chip, task, ctx);
 
   const titleText = task.displayText || t('（未命名需求）', '(Untitled requirement)');
   createCheckButton(

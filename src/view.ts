@@ -413,6 +413,7 @@ export class TaskLoomView extends ItemView {
       showCompleted: this.showCompleted,
       showBacklog: this.showBacklog,
       isCompactPane: this.isCompactPane,
+      touchDragEnabled: this.plugin.settings.touchDrag,
       today: todayIso(),
       chinese: isChinese(),
       thisWeekMode: this.plugin.settings.thisWeekMode,

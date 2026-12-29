@@ -93,6 +93,24 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
+        heading: t('触屏交互', 'Touch interaction'),
+        items: [
+          {
+            name: t('长按拖拽移动任务', 'Long-press drag to move tasks'),
+            desc: t(
+              '手机上长按任务约 0.4 秒后拖动：拖到日历或时间线的日期可改期，拖到看板状态列可移动分桶；未移动就松手不会修改任务。关闭后仍可用卡片菜单或日历图标安排。',
+              'On touch screens, press and hold a task for about 0.4 seconds, then drag it to a calendar or timeline day, or to a board column. Releasing without moving leaves the task unchanged. When off, use the card menu or calendar icon instead.',
+            ),
+            control: {
+              type: 'toggle',
+              key: 'touchDrag',
+              defaultValue: true,
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
         heading: t('需求看板', 'Requirement board'),
         items: [
           {
@@ -181,8 +199,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
           {
             name: t('恢复默认设置', 'Restore defaults'),
             desc: t(
-              '恢复默认目录、排除列表、扫描模式与看板分桶。不会修改任何项目笔记。',
-              'Restore the default folder, exclusions, scope, and board buckets. Project notes are untouched.',
+              '恢复默认目录、排除列表、扫描模式、触屏交互、本周分界与看板列名。不会修改任何项目笔记。',
+              'Restore the default folder, exclusions, scope, touch interaction, week boundary, and board labels. Project notes are untouched.',
             ),
             render: (setting) => {
               setting.addButton((button) => {
@@ -212,6 +230,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
         return this.plugin.settings.thisWeekMode;
       case 'openMode':
         return this.plugin.settings.openMode;
+      case 'touchDrag':
+        return this.plugin.settings.touchDrag;
       default:
         if (key.startsWith(BOARD_LABEL_KEY_PREFIX)) {
           const bucket = key.slice(BOARD_LABEL_KEY_PREFIX.length);
@@ -249,6 +269,11 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       case 'openMode':
         await this.plugin.updateSettings({
           openMode: normalizeOpenFileMode(value),
+        });
+        break;
+      case 'touchDrag':
+        await this.plugin.updateSettings({
+          touchDrag: value !== false,
         });
         break;
       default:

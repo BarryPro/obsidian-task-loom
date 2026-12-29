@@ -53,6 +53,53 @@
   touch-action: manipulation;
 }
 
+/* Touch long-press drag */
+
+.pl-touch-draggable,
+.pl-touch-draggable * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pl-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(260px, calc(100vw - 24px));
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 55%, var(--background-modifier-border));
+  border-radius: 9px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: 12.5px;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  opacity: 0.97;
+  will-change: transform;
+}
+
+.pl-drag-ghost-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-drag-ghost-hint {
+  overflow: hidden;
+  color: var(--interactive-accent);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pl-accent-0 { --pl-accent: var(--pl-color-0); }
 .pl-accent-1 { --pl-accent: var(--pl-color-1); }
 .pl-accent-2 { --pl-accent: var(--pl-color-2); }
@@ -2067,6 +2114,11 @@
 
 .pl-tl-day.is-drop-target {
   background: color-mix(in srgb, var(--interactive-accent) 17%, transparent);
+}
+
+.pl-tl-day-head.is-drop-target {
+  background: color-mix(in srgb, var(--interactive-accent) 17%, transparent);
+  color: var(--interactive-accent);
 }
 
 .pl-root .pl-tl-bar {

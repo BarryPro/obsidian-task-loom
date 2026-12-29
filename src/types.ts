@@ -22,6 +22,7 @@ export interface TaskLoomSettings {
   thisWeekMode: ThisWeekMode;
   boardLabels: Partial<Record<BoardBucket, string>>;
   openMode: OpenFileMode;
+  touchDrag: boolean;
 }
 
 export const DEFAULT_PROJECTS_FOLDER = '1-Projects 项目';
@@ -37,6 +38,7 @@ export const DEFAULT_SETTINGS: TaskLoomSettings = {
   thisWeekMode: 'calendar-week',
   boardLabels: {},
   openMode: 'drawer',
+  touchDrag: true,
 };
 
 export interface ProjectInfo {

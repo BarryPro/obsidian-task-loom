@@ -17,6 +17,7 @@ import {
   createCheckButton,
   createIconButton,
   createProjectDot,
+  makeDraggable,
   matchesProject,
   readDraggedTaskId,
   renderEmpty,
@@ -134,7 +135,9 @@ export function renderTimelineView(host: HTMLElement, ctx: ViewRenderContext): v
       title: t('未排期', 'Unscheduled'),
       hint: canUseNativeDrag()
         ? t('拖到日期', 'Drag to a date')
-        : t('点日历安排', 'Tap the calendar icon'),
+        : ctx.touchDragEnabled
+          ? t('长按拖到日期', 'Hold and drag to a date')
+          : t('点日历安排', 'Tap the calendar icon'),
       emptyText: t('所有未完成需求都已排期。', 'Every open requirement has a date.'),
     });
   }
@@ -233,7 +236,10 @@ function renderTimelineHeader(
     const classes = ['pl-tl-day-head'];
     if (iso === ctx.today) classes.push('is-today');
     if (weekdayIndex(iso) >= 5) classes.push('is-weekend');
-    const cell = dayRow.createDiv({ cls: classes.join(' ') });
+    const cell = dayRow.createDiv({
+      cls: classes.join(' '),
+      attr: { 'data-date': iso },
+    });
     cell.createSpan({ cls: 'pl-tl-dow', text: labels[weekdayIndex(iso)] ?? '' });
     cell.createSpan({ cls: 'pl-tl-dom', text: String(Number(iso.slice(8, 10))) });
   }
@@ -266,6 +272,7 @@ function renderTimelineRow(
     cls: `pl-tl-row ${accentClass(task.project)} ${task.checked ? 'is-done' : ''}`.trim(),
     attr: { 'data-task-id': task.id },
   });
+  makeDraggable(row, task, ctx);
   const nameCell = row.createDiv({ cls: 'pl-tl-name' });
   createCheckButton(
     nameCell,

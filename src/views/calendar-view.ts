@@ -53,7 +53,9 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
       title: t('未排期', 'Unscheduled'),
       hint: canUseNativeDrag()
         ? t('拖到日期', 'Drag to a day')
-        : t('点日历安排', 'Tap the calendar icon'),
+        : ctx.touchDragEnabled
+          ? t('长按拖到日期', 'Hold and drag to a day')
+          : t('点日历安排', 'Tap the calendar icon'),
       emptyText: t('所有未完成需求都已排期。', 'Every open requirement has a date.'),
     });
   }
