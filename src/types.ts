@@ -13,12 +13,15 @@ export type BoardBucket =
 
 export type ThisWeekMode = 'calendar-week' | 'next-7' | 'next-14' | 'next-30';
 
+export type OpenFileMode = 'drawer' | 'tab';
+
 export interface TaskLoomSettings {
   projectsFolder: string;
   excludedFolders: string[];
   scanMode: ScanMode;
   thisWeekMode: ThisWeekMode;
   boardLabels: Partial<Record<BoardBucket, string>>;
+  openMode: OpenFileMode;
 }
 
 export const DEFAULT_PROJECTS_FOLDER = '1-Projects 项目';
@@ -33,6 +36,7 @@ export const DEFAULT_SETTINGS: TaskLoomSettings = {
   scanMode: 'project-home',
   thisWeekMode: 'calendar-week',
   boardLabels: {},
+  openMode: 'drawer',
 };
 
 export interface ProjectInfo {

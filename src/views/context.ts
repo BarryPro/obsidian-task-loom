@@ -17,9 +17,9 @@ export interface ViewActions {
   openDatePicker(task: TaskNode): void;
   openSchedulePicker(dateIso: string, candidates: TaskNode[]): void;
   clearDue(task: TaskNode): void;
-  openTask(task: TaskNode): void;
+  openTask(task: TaskNode, event?: MouseEvent): void;
   openMenu(event: MouseEvent, task: TaskNode): void;
-  openProject(project: ProjectInfo): void;
+  openProject(project: ProjectInfo, event?: MouseEvent): void;
   setDue(task: TaskNode, iso: string): void;
   moveToBucket(task: TaskNode, bucket: BoardBucket): void;
 }
@@ -249,7 +249,7 @@ export function createTaskChip(
   });
   title.addEventListener('click', (event) => {
     event.stopPropagation();
-    ctx.actions.openTask(task);
+    ctx.actions.openTask(task, event);
   });
 
   if (!options.hideDate) {

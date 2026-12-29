@@ -9,6 +9,7 @@ import {
 } from './board.ts';
 import { normalizeThisWeekMode } from './dates.ts';
 import { isChinese, t } from './i18n.ts';
+import { normalizeOpenFileMode } from './open-mode.ts';
 import type TaskLoomPlugin from './main.ts';
 
 const BOARD_LABEL_KEY_PREFIX = 'boardLabel:';
@@ -65,6 +66,27 @@ export class TaskLoomSettingTab extends PluginSettingTab {
               key: 'excludedFolders',
               rows: 5,
               placeholder: '5-Template 模板\n2-Areas 领域/260-Finance 财务\n2-Areas 领域/280-Relationship 人脉',
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
+        heading: t('打开笔记', 'Opening notes'),
+        items: [
+          {
+            name: t('点击任务或项目时', 'When clicking a task or project'),
+            desc: t(
+              '默认在右侧抽屉中预览原笔记（手机上从侧边滑出），不离开 Task Loom 视图；按住 Cmd/Ctrl 点击仍在主区域新标签页打开。',
+              'By default the source note opens in the right-side drawer as a preview (a side drawer on mobile) without leaving Task Loom. Cmd/Ctrl-click still opens a new main-area tab.',
+            ),
+            control: {
+              type: 'dropdown',
+              key: 'openMode',
+              options: {
+                drawer: t('右侧抽屉预览（默认）', 'Preview in side drawer (default)'),
+                tab: t('新标签页打开', 'Open in a new tab'),
+              },
             },
           },
         ],
@@ -188,6 +210,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
         return this.plugin.settings.excludedFolders.join('\n');
       case 'thisWeekMode':
         return this.plugin.settings.thisWeekMode;
+      case 'openMode':
+        return this.plugin.settings.openMode;
       default:
         if (key.startsWith(BOARD_LABEL_KEY_PREFIX)) {
           const bucket = key.slice(BOARD_LABEL_KEY_PREFIX.length);
@@ -220,6 +244,11 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       case 'thisWeekMode':
         await this.plugin.updateSettings({
           thisWeekMode: normalizeThisWeekMode(value),
+        });
+        break;
+      case 'openMode':
+        await this.plugin.updateSettings({
+          openMode: normalizeOpenFileMode(value),
         });
         break;
       default:

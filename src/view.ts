@@ -372,12 +372,12 @@ export class TaskLoomView extends ItemView {
       clearDue: (task) => {
         void this.plugin.setTaskDue(task, null);
       },
-      openTask: (task) => {
-        void this.plugin.openTask(task);
+      openTask: (task, event) => {
+        void this.plugin.openTask(task, event);
       },
       openMenu: (event, task) => this.openTaskMenu(event, task),
-      openProject: (project) => {
-        void this.plugin.openProject(project);
+      openProject: (project, event) => {
+        void this.plugin.openProject(project, event);
       },
       setDue: (task, iso) => {
         void this.plugin.setTaskDue(task, iso);
@@ -507,10 +507,18 @@ export class TaskLoomView extends ItemView {
     const menu = new Menu();
     menu.addItem((item) => {
       item
-        .setTitle(t('打开笔记', 'Open note'))
+        .setTitle(t('在抽屉中预览', 'Preview in sidebar'))
         .setIcon('file-text')
         .onClick(() => {
-          void this.plugin.openTask(task);
+          void this.plugin.openTask(task, undefined, 'drawer');
+        });
+    });
+    menu.addItem((item) => {
+      item
+        .setTitle(t('在新标签页打开', 'Open in new tab'))
+        .setIcon('external-link')
+        .onClick(() => {
+          void this.plugin.openTask(task, undefined, 'tab');
         });
     });
     menu.addItem((item) => {

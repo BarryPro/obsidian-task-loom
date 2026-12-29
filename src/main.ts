@@ -1,4 +1,5 @@
 import { Notice, Plugin, TFile } from 'obsidian';
+import type { WorkspaceItem, WorkspaceLeaf } from 'obsidian';
 import { normalizeBoardLabels } from './board.ts';
 import {
   bucketDropDate,
@@ -7,6 +8,8 @@ import {
   todayIso,
 } from './dates.ts';
 import { t } from './i18n.ts';
+import { normalizeOpenFileMode, shouldOpenInDrawer } from './open-mode.ts';
+import type { OpenFileMode } from './open-mode.ts';
 import { TaskStore } from './store.ts';
 import { TaskLoomSettingTab } from './settings.ts';
 import {
@@ -34,6 +37,7 @@ export default class TaskLoomPlugin extends Plugin {
   settings: TaskLoomSettings = cloneDefaults();
   store!: TaskStore;
   readonly views = new Set<TaskLoomView>();
+  private drawerLeaf: WorkspaceLeaf | null = null;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -206,23 +210,30 @@ export default class TaskLoomPlugin extends Plugin {
     );
   }
 
-  async openTask(task: TaskNode): Promise<void> {
+  async openTask(
+    task: TaskNode,
+    event?: MouseEvent,
+    forceMode?: OpenFileMode,
+  ): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(task.filePath);
     if (!(file instanceof TFile)) {
       new Notice(t('找不到原笔记，可能已被移动或删除。', 'The source note was moved or deleted.'));
       return;
     }
-    try {
-      const leaf = this.app.workspace.getLeaf('tab');
-      await leaf.openFile(file, { active: true });
-      leaf.setEphemeralState({ line: task.line, scroll: task.line });
-    } catch (error) {
-      console.error('Task Loom: open note failed', error);
-      new Notice(t('打开笔记失败。', 'Could not open the note.'));
-    }
+    await this.openFileInWorkspace(
+      file,
+      task.line,
+      event,
+      forceMode,
+      t('打开笔记失败。', 'Could not open the note.'),
+    );
   }
 
-  async openProject(project: ProjectInfo): Promise<void> {
+  async openProject(
+    project: ProjectInfo,
+    event?: MouseEvent,
+    forceMode?: OpenFileMode,
+  ): Promise<void> {
     if (!project.homeNotePath) {
       new Notice(t('这个项目没有同名主页或 index.md。', 'This project has no same-named note or index.md.'));
       return;
@@ -232,13 +243,77 @@ export default class TaskLoomPlugin extends Plugin {
       new Notice(t('找不到项目主页。', 'Project note not found.'));
       return;
     }
+    await this.openFileInWorkspace(
+      file,
+      undefined,
+      event,
+      forceMode,
+      t('打开项目主页失败。', 'Could not open the project note.'),
+    );
+  }
+
+  private async openFileInWorkspace(
+    file: TFile,
+    line: number | undefined,
+    event: MouseEvent | undefined,
+    forceMode: OpenFileMode | undefined,
+    failureMessage: string,
+  ): Promise<void> {
     try {
+      const mode = forceMode ?? this.settings.openMode;
+      if (shouldOpenInDrawer(mode, event)) {
+        const drawerLeaf = this.resolveDrawerLeaf();
+        if (drawerLeaf) {
+          await drawerLeaf.openFile(file, {
+            active: true,
+            state: { mode: 'preview' },
+            eState: line !== undefined ? { line, scroll: line } : undefined,
+          });
+          await this.app.workspace.revealLeaf(drawerLeaf);
+          return;
+        }
+      }
       const leaf = this.app.workspace.getLeaf('tab');
       await leaf.openFile(file, { active: true });
+      if (line !== undefined) leaf.setEphemeralState({ line, scroll: line });
     } catch (error) {
-      console.error('Task Loom: open project failed', error);
-      new Notice(t('打开项目主页失败。', 'Could not open the project note.'));
+      console.error('Task Loom: open note failed', error);
+      new Notice(failureMessage);
     }
+  }
+
+  private resolveDrawerLeaf(): WorkspaceLeaf | null {
+    if (this.drawerLeaf && this.isInRightSidebar(this.drawerLeaf)) {
+      return this.drawerLeaf;
+    }
+    this.drawerLeaf = null;
+    for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+      if (!this.isInRightSidebar(leaf)) continue;
+      const filePath = leaf.getViewState().state?.file;
+      if (typeof filePath === 'string' && this.isInsideProjectsFolder(filePath)) {
+        this.drawerLeaf = leaf;
+        return leaf;
+      }
+    }
+    const leaf = this.app.workspace.getRightLeaf(false);
+    if (leaf) this.drawerLeaf = leaf;
+    return leaf;
+  }
+
+  private isInRightSidebar(leaf: WorkspaceLeaf): boolean {
+    const right = this.app.workspace.rightSplit;
+    if (!right) return false;
+    let item: WorkspaceItem | null = leaf;
+    while (item) {
+      if (item === right) return true;
+      item = item.parent;
+    }
+    return false;
+  }
+
+  private isInsideProjectsFolder(filePath: string): boolean {
+    const folder = this.settings.projectsFolder.replace(/^\/+|\/+$/g, '');
+    return folder.length > 0 && filePath.startsWith(`${folder}/`);
   }
 
   async updateSettings(patch: Partial<TaskLoomSettings>): Promise<void> {
@@ -250,6 +325,7 @@ export default class TaskLoomPlugin extends Plugin {
       .filter((folder) => folder.length > 0);
     next.thisWeekMode = normalizeThisWeekMode(next.thisWeekMode);
     next.boardLabels = normalizeBoardLabels(next.boardLabels);
+    next.openMode = normalizeOpenFileMode(next.openMode);
     this.settings = next;
     await this.saveData(this.settings);
     await this.store.rebuild();
@@ -274,6 +350,7 @@ export default class TaskLoomPlugin extends Plugin {
       excludedFolders: excluded,
       thisWeekMode: normalizeThisWeekMode(saved?.thisWeekMode),
       boardLabels: normalizeBoardLabels(saved?.boardLabels),
+      openMode: normalizeOpenFileMode(saved?.openMode),
     };
   }
 

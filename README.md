@@ -57,7 +57,7 @@ Task Loom 的取舍很简单：
 
 - 按原文结构渲染为树：**项目 → 章节分组（如「主线 A」）→ 需求 → checklist**，可逐级展开 / 收起；没有章节标题的任务直接挂在项目下。
 - 每个需求显示当前状态、来源笔记（读其他笔记时）、日期和全部子项进度（如 `1/3`）；checklist 可继续向下嵌套任意层级，每层都有自己的折叠按钮和缩进引导线。
-- 点击标题打开原笔记并跳到对应行；点击复选框直接写回 `[x]` / `[ ]`。
+- 点击任务标题、checklist 或项目名，会在右侧抽屉中预览原笔记并定位到对应行（手机上从侧边滑出），当前 Task Loom 视图保持不变；按住 Cmd/Ctrl 点击则在主区域新标签页打开。点击复选框直接写回 `[x]` / `[ ]`。
 - 点击日期胶囊打开日期选择器：今天、明天、下周一、本周末、清除日期，或输入任意日期。
 - 可用顶部项目菜单筛选单个项目，也可切换“显示已完成”查看已完成需求和进度。
 
@@ -163,6 +163,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
   - `项目同名主页（推荐）`：默认只读取 `<项目>/<项目>.md`（没有时读取 `index.md`），避免项目内调研笔记和模板污染需求列表。
   - `项目目录内全部笔记`：读取项目目录下全部 Markdown 文件；适合把每个需求写成独立笔记的用法。
 - **排除目录**：每行一个 Vault 相对路径。默认排除模板目录和 `2-Areas 领域/260-Finance 财务`、`2-Areas 领域/280-Relationship 人脉`；插件同时强制跳过所有以 `.` 开头的隐藏目录。
+- **打开笔记 · 点击任务或项目时**：默认 `右侧抽屉预览`（手机上从侧边滑出），也可改为 `新标签页打开`；无论哪种模式，按住 Cmd/Ctrl 点击都会在新标签页打开，任务 `⋯` 菜单里也有「在抽屉中预览 / 在新标签页打开」两项。
 - **需求看板 · 本周与以后的分界**：默认按自然周（周一至周日）；也可选未来 7 / 14 / 30 天（从今天算起并包含今天）。修改后同步影响看板分列、列标题日期和拖拽 / 菜单落点，不会修改任务上的 `📅` 日期。
 - **需求看板 · 列名称**：已逾期 / 今天 / 明天 / 本周 / 以后 / 未排期 / 已完成 七个列名都可自定义（最多 24 个字符），留空恢复默认；列名会同步用于看板列、状态跳转条和卡片菜单的移动项。
 - **恢复默认**：一键恢复默认目录、排除列表、扫描模式、本周分界和全部列名，不会修改任何项目笔记。
@@ -185,7 +186,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 | 做法 | 参考来源 | Task Loom 的采用方式 |
 |---|---|---|
 | 开源协议从首个提交就写进仓库根目录 | Obsidian Sample Plugin（0BSD）、Tasklines（MIT）、Obsidian Tasks（MIT） | 首个 commit 即包含 [LICENSE](LICENSE)（MIT），README 末尾也注明协议；不是后补 |
-| `manifest.json` 与 `versions.json` 分离 | 官方示例插件 | 根目录提供 `manifest.json`（当前版本 `1.1.0`）和 `versions.json` 映射最低 Obsidian 版本 |
+| `manifest.json` 与 `versions.json` 分离 | 官方示例插件 | 根目录提供 `manifest.json`（当前版本 `1.3.0`）和 `versions.json` 映射最低 Obsidian 版本 |
 | 版本 tag 必须与 `manifest.json` 完全一致，不带 `v` 前缀 | 官方示例插件、Tasklines 发布流程 | `.npmrc` 设置 `tag-version-prefix=""`；发布工作流校验 `tag == manifest.version == package.version` |
 | Release 附件放置 `main.js`、`manifest.json`、`styles.css` | 官方示例插件 README、Tasklines 发布流程 | 发布工作流自动构建并上传这三个文件；这也是 BRAT 能直接安装的前提 |
 | 用 GitHub Actions 自动构建、测试、lint 后创建 Release | 官方示例插件、Tasklines | `.github/workflows/release.yml` 在 tag push 时执行构建、单测、lint、创建 Release，并附带可手动安装的 zip |
@@ -200,7 +201,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 npm ci
 npm run dev      # 开发构建并监听
 npm run build    # tsc 类型检查 + esbuild 生产构建
-npm test         # Node 原生测试运行器，26 个纯逻辑测试
+npm test         # Node 原生测试运行器，32 个纯逻辑测试
 npm run lint     # eslint-plugin-obsidianmd 推荐规则
 ```
 

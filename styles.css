@@ -865,6 +865,24 @@
   white-space: nowrap;
 }
 
+.pl-root .pl-project-link {
+  display: block;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.pl-root .pl-project-link:hover {
+  color: var(--interactive-accent);
+}
+
 .pl-project-summary {
   min-width: 0;
   overflow: hidden;

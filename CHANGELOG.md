@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 — 2026-12-29
+
+- Clicking a requirement, checklist item, or project note now previews the source note in the right-side drawer (a slide-out drawer on mobile) in preview mode, keeping the Task Loom view visible.
+- The project name in the hierarchy view is now clickable; both the project name and the note icon open the same drawer preview.
+- Drawer previews reuse a single right-sidebar tab and scroll to the clicked task line; Cmd/Ctrl-click still opens the note in a new main-area tab at that line.
+- Added an "Opening notes" setting with "Preview in side drawer (default)" and "Open in a new tab" options, plus explicit "Preview in sidebar" / "Open in new tab" items in the task menu.
+
 ## 1.2.0 — 2026-12-29
 
 - Rebuilt the hierarchy view as a real tree: project → heading section group → requirement → nested checklists.

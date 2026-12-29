@@ -282,7 +282,7 @@ function renderTimelineRow(
   });
   title.addEventListener('click', (event) => {
     event.stopPropagation();
-    ctx.actions.openTask(task);
+    ctx.actions.openTask(task, event);
   });
 
   const progress = taskProgress(task, byId);

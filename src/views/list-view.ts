@@ -102,7 +102,22 @@ function renderProjectGroup(
   );
   toggle.setAttribute('aria-expanded', String(!collapsed));
   createProjectDot(head, project.name);
-  head.createEl('h2', { cls: 'pl-project-name', text: project.name });
+  if (project.homeNotePath) {
+    const nameButton = head.createEl('button', {
+      cls: 'pl-project-name pl-project-link',
+      text: project.name,
+      attr: {
+        type: 'button',
+        title: t('预览项目笔记', 'Preview project note'),
+      },
+    });
+    nameButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      ctx.actions.openProject(project, event);
+    });
+  } else {
+    head.createEl('h2', { cls: 'pl-project-name', text: project.name });
+  }
 
   let checklistDone = 0;
   let checklistTotal = 0;
@@ -127,8 +142,8 @@ function renderProjectGroup(
     createIconButton(
       head,
       'file-text',
-      t('打开项目主页', 'Open project note'),
-      () => ctx.actions.openProject(project),
+      t('预览项目笔记', 'Preview project note'),
+      (event) => ctx.actions.openProject(project, event),
       'pl-project-open',
     );
   }
@@ -218,7 +233,7 @@ function renderRequirementRow(
   });
   title.addEventListener('click', (event) => {
     event.stopPropagation();
-    ctx.actions.openTask(task);
+    ctx.actions.openTask(task, event);
   });
 
   if ((task.noteTitle && task.noteTitle !== task.project) || progress.total > 0) {
@@ -305,7 +320,7 @@ function renderChecklistNode(
   });
   title.addEventListener('click', (event) => {
     event.stopPropagation();
-    ctx.actions.openTask(task);
+    ctx.actions.openTask(task, event);
   });
 
   if (task.due) {
