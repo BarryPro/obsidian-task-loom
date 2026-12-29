@@ -1,6 +1,7 @@
 /* Task Loom — native Obsidian theme variables only */
 
 .task-loom-view {
+  position: relative;
   overflow: hidden;
   container-type: size;
   container-name: taskloom;
@@ -3693,4 +3694,181 @@
 .task-loom-view.is-very-short.is-compact-pane .pl-cal-grid {
   grid-template-rows: repeat(6, minmax(32px, 1fr));
   min-height: 192px;
+}
+
+/* Preview drawer */
+
+.pl-drawer-layer {
+  --pl-border: var(--background-modifier-border);
+  --pl-hover: var(--background-modifier-hover);
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+  font-family: var(--font-interface);
+}
+
+.pl-drawer-layer.is-open {
+  pointer-events: auto;
+}
+
+.pl-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.32);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.pl-drawer-layer.is-open .pl-drawer-backdrop {
+  opacity: 1;
+}
+
+.pl-drawer-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(600px, 92%);
+  height: 100%;
+  min-height: 0;
+  background: var(--background-primary);
+  border-left: 1px solid var(--pl-border);
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.18);
+  transform: translateX(102%);
+  transition: transform 180ms ease;
+}
+
+.pl-drawer-layer.is-open .pl-drawer-panel {
+  transform: translateX(0);
+}
+
+.pl-drawer-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 6px 8px 6px 16px;
+  border-bottom: 1px solid var(--pl-border);
+  background: var(--background-primary);
+}
+
+.pl-drawer-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.pl-drawer-title {
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-drawer-path {
+  margin-top: 1px;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-drawer-layer .pl-icon-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.pl-drawer-layer .pl-icon-btn:hover {
+  background: var(--pl-hover);
+  color: var(--text-normal);
+}
+
+.pl-drawer-layer .pl-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pl-drawer-body {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 20px calc(40px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  color: var(--text-normal);
+  font-family: var(--font-text);
+  font-size: var(--font-text-size, 15px);
+  line-height: var(--line-height-normal, 1.65);
+}
+
+.pl-drawer-body .task-list-item-checkbox {
+  pointer-events: none;
+}
+
+.pl-drawer-body .pl-drawer-hit {
+  border-radius: 4px;
+  animation: pl-drawer-hit 2.2s ease;
+}
+
+@keyframes pl-drawer-hit {
+  0%,
+  25% {
+    background: var(--text-highlight-bg);
+  }
+
+  100% {
+    background: transparent;
+  }
+}
+
+@container taskloom (max-width: 600px) {
+  .pl-drawer-panel {
+    width: 100%;
+    border-left: none;
+    box-shadow: none;
+  }
+
+  .pl-drawer-head {
+    padding-left: 12px;
+    padding-top: max(6px, env(safe-area-inset-top));
+  }
+
+  .pl-drawer-body {
+    padding: 12px 14px calc(32px + env(safe-area-inset-bottom));
+  }
+
+  .pl-drawer-layer .pl-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-drawer-backdrop,
+  .pl-drawer-panel {
+    transition: none;
+  }
+
+  .pl-drawer-body .pl-drawer-hit {
+    animation: none;
+    background: var(--text-highlight-bg);
+  }
 }

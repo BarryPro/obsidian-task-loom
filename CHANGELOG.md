@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 — 2026-12-29
+
+- Replaced the right-sidebar preview with an in-view slide-over preview drawer: it overlays the Task Loom view from the right, stays wide enough to read, and leaves the user's existing right sidebar layout untouched.
+- The drawer renders the note in reading mode, scrolls to and briefly highlights the clicked task, supports internal link navigation inside the preview, and updates when the note changes.
+- The drawer closes via backdrop, close button, or Esc, and its header provides an "Open in new tab" action alongside close.
+- Narrow panes and phones use a full-width drawer; the "Opening notes" setting (drawer preview default / new tab) and Cmd/Ctrl-click new-tab behavior stay unchanged.
+
 ## 1.3.0 — 2026-12-29
 
 - Clicking a requirement, checklist item, or project note now previews the source note in the right-side drawer (a slide-out drawer on mobile) in preview mode, keeping the Task Loom view visible.

@@ -77,14 +77,14 @@ export class TaskLoomSettingTab extends PluginSettingTab {
           {
             name: t('点击任务或项目时', 'When clicking a task or project'),
             desc: t(
-              '默认在右侧抽屉中预览原笔记（手机上从侧边滑出），不离开 Task Loom 视图；按住 Cmd/Ctrl 点击仍在主区域新标签页打开。',
-              'By default the source note opens in the right-side drawer as a preview (a side drawer on mobile) without leaving Task Loom. Cmd/Ctrl-click still opens a new main-area tab.',
+              '默认在 Task Loom 内从右侧滑出抽屉预览原笔记（手机上占满宽度），不离开当前视图；按住 Cmd/Ctrl 点击仍在主区域新标签页打开。',
+              'By default the source note slides open in a preview drawer inside Task Loom (full width on mobile) without leaving the view. Cmd/Ctrl-click still opens a new main-area tab.',
             ),
             control: {
               type: 'dropdown',
               key: 'openMode',
               options: {
-                drawer: t('右侧抽屉预览（默认）', 'Preview in side drawer (default)'),
+                drawer: t('抽屉预览（默认）', 'Preview drawer (default)'),
                 tab: t('新标签页打开', 'Open in a new tab'),
               },
             },

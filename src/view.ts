@@ -11,6 +11,8 @@ import {
 import { DatePickerModal } from './date-modal.ts';
 import { isChinese, t } from './i18n.ts';
 import { isRequirement } from './parser.ts';
+import { PreviewDrawer } from './preview-drawer.ts';
+import type { PreviewTarget } from './preview-drawer.ts';
 import { TaskPickerModal } from './task-picker-modal.ts';
 import type { BoardBucket, GalleryState, ProjectInfo, TaskNode, ViewMode } from './types.ts';
 import { renderBoardView } from './views/board-view.ts';
@@ -51,6 +53,7 @@ export class TaskLoomView extends ItemView {
   private isCompactPane = false;
   private renderTimer: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private previewDrawer: PreviewDrawer | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: TaskLoomPlugin) {
     super(leaf);
@@ -72,6 +75,18 @@ export class TaskLoomView extends ItemView {
   async onOpen(): Promise<void> {
     this.contentEl.addClass('task-loom-view');
     this.plugin.views.add(this);
+    this.previewDrawer = new PreviewDrawer(this.app, this.contentEl, this, {
+      onOpenInTab: (target) => {
+        void this.plugin.openInNewTab(target.filePath, target.line);
+      },
+    });
+    this.registerEvent(
+      this.app.vault.on('modify', (file) => {
+        if (this.previewDrawer?.currentFilePath === file.path) {
+          this.previewDrawer.refresh();
+        }
+      }),
+    );
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.updateSizeClasses());
       this.resizeObserver.observe(this.contentEl);
@@ -83,6 +98,8 @@ export class TaskLoomView extends ItemView {
 
   async onClose(): Promise<void> {
     this.plugin.views.delete(this);
+    this.previewDrawer?.destroy();
+    this.previewDrawer = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     if (this.renderTimer !== null) {
@@ -173,6 +190,7 @@ export class TaskLoomView extends ItemView {
 
   private render(): void {
     this.contentEl.empty();
+    this.previewDrawer?.mount();
     this.contentEl.addClass('task-loom-view');
     this.updateSizeClasses();
 
@@ -503,11 +521,15 @@ export class TaskLoomView extends ItemView {
     this.persist();
   }
 
+  async openPreview(target: PreviewTarget): Promise<void> {
+    await this.previewDrawer?.open(target);
+  }
+
   private openTaskMenu(event: MouseEvent, task: TaskNode): void {
     const menu = new Menu();
     menu.addItem((item) => {
       item
-        .setTitle(t('在抽屉中预览', 'Preview in sidebar'))
+        .setTitle(t('在抽屉中预览', 'Preview in drawer'))
         .setIcon('file-text')
         .onClick(() => {
           void this.plugin.openTask(task, undefined, 'drawer');
