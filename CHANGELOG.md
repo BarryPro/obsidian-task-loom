@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.1 — 2026-12-29
+
+- Fixed unfolded foldables running in Obsidian tablet mode: the global `.is-tablet` button padding is reset for Task Loom controls, so checkboxes stay square, date chips stay compact, and card/row titles, toolbar switches, and action buttons are no longer inflated or squeezed.
+- Unfolded foldables and tablets (761–940px) now keep the unscheduled backlog beside the calendar and timeline instead of stacking it above, with a wider backlog sidebar (230–300px) and a wider timeline name column; single-line ellipsis avoids clipped wrapped titles in the backlog.
+- The board switches to vertically grouped status sections at ≤940px (previously ≤860px), so unfolded foldables use the full width instead of a cramped horizontal kanban.
+- Timeline rows and the calendar stack only at ≤760px; 761–940px keeps inline timeline rows and side-by-side calendar/backlog layouts.
+
 ## 1.6.0 — 2026-12-29
 
 - Reworked the phone layout into a compact, flat mobile-native design: the header drops the duplicate brand row, puts the four-view segmented switch on the first row, and keeps project filter, completed toggle, and refresh on the second row.

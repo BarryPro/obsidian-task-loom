@@ -4499,22 +4499,4 @@ body.is-mobile .pl-calendar-layout {
   .pl-timeline-table {
     --pl-tl-name-w: clamp(190px, 34%, 250px);
   }
-
-  .pl-backlog .pl-row {
-    align-items: flex-start;
-  }
-
-  .pl-backlog .pl-row .pl-check {
-    margin-top: 4px;
-  }
-
-  .pl-backlog .pl-row .pl-row-schedule {
-    margin-top: 2px;
-  }
-
-  .pl-backlog .pl-row .pl-row-title {
-    padding: 3px 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
