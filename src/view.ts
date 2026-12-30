@@ -82,6 +82,9 @@ export class TaskLoomView extends ItemView {
       onOpenInTab: (target) => {
         void this.plugin.openInNewTab(target.filePath, target.line);
       },
+      onNoteSaved: () => {
+        void this.plugin.store.rebuild();
+      },
     });
     this.registerEvent(
       this.app.vault.on('modify', (file) => {
@@ -564,6 +567,19 @@ export class TaskLoomView extends ItemView {
         .setIcon('file-text')
         .onClick(() => {
           void this.plugin.openTask(task, undefined, 'drawer');
+        });
+    });
+    menu.addItem((item) => {
+      item
+        .setTitle(t('编辑任务', 'Edit task'))
+        .setIcon('pencil')
+        .onClick(() => {
+          void this.openPreview({
+            filePath: task.filePath,
+            line: task.line,
+            highlightText: task.displayText,
+            edit: true,
+          });
         });
     });
     menu.addItem((item) => {
