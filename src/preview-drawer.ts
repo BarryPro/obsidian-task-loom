@@ -2,6 +2,16 @@ import { App, Component, MarkdownRenderer, Notice, TFile, setIcon } from 'obsidi
 import { t } from './i18n.ts';
 import { centerScrollTop } from './scroll.ts';
 
+const PREVIEW_TRIGGER_SELECTOR = [
+  '.pl-row-title',
+  '.pl-chip-title',
+  '.pl-req-title',
+  '.pl-child-title',
+  '.pl-card-title',
+  '.pl-tl-task-title',
+  '.pl-project-link',
+].join(', ');
+
 export interface PreviewTarget {
   filePath: string;
   line?: number;
@@ -18,13 +28,17 @@ export class PreviewDrawer {
   private readonly titleEl: HTMLElement;
   private readonly pathEl: HTMLElement;
   private readonly bodyEl: HTMLElement;
+  private readonly pinEl: HTMLButtonElement;
   private readonly openInTabEl: HTMLButtonElement;
   private readonly closeEl: HTMLButtonElement;
   private readonly keyHandler: (event: KeyboardEvent) => void;
+  private readonly outsideClickHandler: (event: MouseEvent) => void;
+  private readonly outsideFocusHandler: (event: FocusEvent) => void;
   private renderComponent: Component | null = null;
   private target: PreviewTarget | null = null;
   private renderToken = 0;
   private refreshTimer: number | null = null;
+  private pinned = false;
 
   constructor(
     private readonly app: App,
@@ -47,6 +61,12 @@ export class PreviewDrawer {
     const heading = head.createDiv({ cls: 'pl-drawer-heading' });
     this.titleEl = heading.createDiv({ cls: 'pl-drawer-title' });
     this.pathEl = heading.createDiv({ cls: 'pl-drawer-path' });
+    this.pinEl = this.createHeadButton(
+      head,
+      'pin',
+      t('固定预览（失焦不关闭）', 'Pin preview (stay open when focus leaves)'),
+    );
+    this.pinEl.addClass('pl-drawer-pin-action');
     this.openInTabEl = this.createHeadButton(
       head,
       'external-link',
@@ -61,6 +81,9 @@ export class PreviewDrawer {
       cls: 'pl-drawer-body markdown-rendered',
     });
 
+    this.pinEl.addEventListener('click', () => {
+      this.setPinned(!this.pinned);
+    });
     this.closeEl.addEventListener('click', () => this.close());
     this.openInTabEl.addEventListener('click', () => {
       const target = this.target;
@@ -69,14 +92,33 @@ export class PreviewDrawer {
       this.close();
     });
     this.bodyEl.addEventListener('click', (event) => this.handleBodyClick(event), true);
+    this.outsideClickHandler = (event: MouseEvent) => {
+      if (!this.isOpen || this.pinned) return;
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (this.panelEl.contains(target)) return;
+      if (target.instanceOf(Element) && target.closest(PREVIEW_TRIGGER_SELECTOR)) return;
+      this.close();
+    };
+    this.outsideFocusHandler = (event: FocusEvent) => {
+      if (!this.isOpen || this.pinned) return;
+      const target = event.target;
+      if (!(target instanceof Node) || target === host.ownerDocument.body) return;
+      if (this.panelEl.contains(target)) return;
+      if (target.instanceOf(Element) && target.closest(PREVIEW_TRIGGER_SELECTOR)) return;
+      this.close();
+    };
     this.keyHandler = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !this.isOpen) return;
+      if (event.key !== 'Escape' || !this.isOpen || this.pinned) return;
       if (host.ownerDocument.querySelector('.modal-container, .menu')) return;
       event.preventDefault();
       event.stopPropagation();
       this.close();
     };
     host.ownerDocument.addEventListener('keydown', this.keyHandler);
+    host.ownerDocument.addEventListener('click', this.outsideClickHandler, true);
+    host.ownerDocument.addEventListener('focusin', this.outsideFocusHandler, true);
+    this.updatePinButton();
   }
 
   get isOpen(): boolean {
@@ -109,6 +151,8 @@ export class PreviewDrawer {
   }
 
   close(): void {
+    this.pinned = false;
+    this.updatePinButton();
     this.target = null;
     this.renderToken += 1;
     this.layerEl.removeClass('is-open');
@@ -141,8 +185,25 @@ export class PreviewDrawer {
       this.refreshTimer = null;
     }
     this.host.ownerDocument.removeEventListener('keydown', this.keyHandler);
+    this.host.ownerDocument.removeEventListener('click', this.outsideClickHandler, true);
+    this.host.ownerDocument.removeEventListener('focusin', this.outsideFocusHandler, true);
     this.unloadRenderer();
     this.layerEl.remove();
+  }
+
+  private setPinned(pinned: boolean): void {
+    this.pinned = pinned;
+    this.updatePinButton();
+  }
+
+  private updatePinButton(): void {
+    const label = this.pinned
+      ? t('取消固定（失焦后关闭）', 'Unpin (close when focus leaves)')
+      : t('固定预览（失焦不关闭）', 'Pin preview (stay open when focus leaves)');
+    this.pinEl.classList.toggle('is-active', this.pinned);
+    this.pinEl.setAttr('aria-pressed', String(this.pinned));
+    this.pinEl.setAttr('aria-label', label);
+    this.pinEl.setAttr('title', label);
   }
 
   private createHeadButton(

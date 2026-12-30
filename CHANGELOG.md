@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.1 — 2026-12-30
+
+- The preview drawer now closes when it loses focus (clicking elsewhere in Obsidian or moving keyboard focus outside the panel). Clicking another task or project title still switches the preview directly.
+- Added a pin button in the drawer header: when pinned, clicking outside keeps the drawer open and only the close button (`×`) closes it. Closing the drawer resets the pin so the next preview starts unpinned.
+- Escape closes the drawer only when it is unpinned; pinned previews stay open until `×` is clicked.
+
 ## 1.7.0 — 2026-12-30
 
 - Added the "Daily notes & Thino" integration. Task Loom now reads hand-written `- [ ]` tasks from daily notes and checkboxes nested under Thino `- HH:mm` memos, grouping them under "日报与 Thino" by date in the hierarchy view.
