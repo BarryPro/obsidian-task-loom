@@ -4,6 +4,16 @@ import { changeIndent } from './editor.ts';
 import { t } from './i18n.ts';
 import { centerScrollTop } from './scroll.ts';
 
+const PREVIEW_TRIGGER_SELECTOR = [
+  '.pl-row-title',
+  '.pl-chip-title',
+  '.pl-req-title',
+  '.pl-child-title',
+  '.pl-card-title',
+  '.pl-tl-task-title',
+  '.pl-project-link',
+].join(', ');
+
 export interface PreviewTarget {
   filePath: string;
   line?: number;
@@ -27,12 +37,15 @@ export class PreviewDrawer {
   private readonly editBarEl: HTMLElement;
   private readonly editStatusEl: HTMLElement;
   private readonly editEl: HTMLButtonElement;
+  private readonly pinEl: HTMLButtonElement;
   private readonly openInTabEl: HTMLButtonElement;
   private readonly closeEl: HTMLButtonElement;
   private readonly cancelEl: HTMLButtonElement;
   private readonly saveEl: HTMLButtonElement;
   private readonly keyHandler: (event: KeyboardEvent) => void;
   private readonly captureKeyHandler: (event: KeyboardEvent) => void;
+  private readonly outsideClickHandler: (event: MouseEvent) => void;
+  private readonly outsideFocusHandler: (event: FocusEvent) => void;
   private readonly editScope = new Scope();
   private renderComponent: Component | null = null;
   private target: PreviewTarget | null = null;
@@ -41,6 +54,8 @@ export class PreviewDrawer {
   private editing = false;
   private saving = false;
   private baseContent = '';
+  private pinned = false;
+  private discardPromptOpen = false;
 
   constructor(
     private readonly app: App,
@@ -69,6 +84,12 @@ export class PreviewDrawer {
       t('编辑笔记', 'Edit note'),
     );
     this.editEl.addClass('pl-drawer-edit-action');
+    this.pinEl = this.createHeadButton(
+      head,
+      'pin',
+      t('固定预览（失焦不关闭）', 'Pin preview (stay open when focus leaves)'),
+    );
+    this.pinEl.addClass('pl-drawer-pin-action');
     this.openInTabEl = this.createHeadButton(
       head,
       'external-link',
@@ -114,6 +135,9 @@ export class PreviewDrawer {
         void this.enterEditMode();
       }
     });
+    this.pinEl.addEventListener('click', () => {
+      this.setPinned(!this.pinned);
+    });
     this.cancelEl.addEventListener('click', () => this.requestExitEdit());
     this.saveEl.addEventListener('click', () => {
       void this.save();
@@ -134,6 +158,30 @@ export class PreviewDrawer {
       });
     });
     this.bodyEl.addEventListener('click', (event) => this.handleBodyClick(event), true);
+    this.outsideClickHandler = (event: MouseEvent) => {
+      if (!this.isOpen || this.pinned) return;
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (this.panelEl.contains(target)) return;
+      if (host.ownerDocument.querySelector('.modal-container, .menu')) return;
+      if (target.instanceOf(Element) && target.closest(PREVIEW_TRIGGER_SELECTOR)) return;
+      if (this.editing && this.isDirty()) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.guardUnsaved(() => this.close());
+        return;
+      }
+      this.guardUnsaved(() => this.close());
+    };
+    this.outsideFocusHandler = (event: FocusEvent) => {
+      if (!this.isOpen || this.pinned) return;
+      const target = event.target;
+      if (!(target instanceof Node) || target === host.ownerDocument.body) return;
+      if (this.panelEl.contains(target)) return;
+      if (host.ownerDocument.querySelector('.modal-container, .menu')) return;
+      if (target.instanceOf(Element) && target.closest(PREVIEW_TRIGGER_SELECTOR)) return;
+      this.guardUnsaved(() => this.close());
+    };
     this.keyHandler = (event: KeyboardEvent) => {
       if (!this.isOpen) return;
       if (host.ownerDocument.querySelector('.modal-container, .menu')) return;
@@ -145,7 +193,7 @@ export class PreviewDrawer {
         }
         return;
       }
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || this.pinned) return;
       event.preventDefault();
       event.stopPropagation();
       this.close();
@@ -166,7 +214,10 @@ export class PreviewDrawer {
     });
     host.ownerDocument.addEventListener('keydown', this.keyHandler);
     host.ownerDocument.addEventListener('keydown', this.captureKeyHandler, true);
+    host.ownerDocument.addEventListener('click', this.outsideClickHandler, true);
+    host.ownerDocument.addEventListener('focusin', this.outsideFocusHandler, true);
     this.updateHeaderEditButton();
+    this.updatePinButton();
   }
 
   get isOpen(): boolean {
@@ -185,10 +236,10 @@ export class PreviewDrawer {
 
   async open(target: PreviewTarget): Promise<void> {
     if (this.editing && this.isDirty()) {
-      new DiscardChangesModal(this.app, () => {
+      this.confirmDiscard(() => {
         this.exitEditMode(false);
         void this.open(target);
-      }).open();
+      });
       return;
     }
     if (this.editing) this.exitEditMode(false);
@@ -211,6 +262,8 @@ export class PreviewDrawer {
   }
 
   close(): void {
+    this.pinned = false;
+    this.updatePinButton();
     if (this.editing) this.exitEditMode(false);
     this.target = null;
     this.renderToken += 1;
@@ -246,8 +299,40 @@ export class PreviewDrawer {
     if (this.editing) this.exitEditMode(false);
     this.host.ownerDocument.removeEventListener('keydown', this.keyHandler);
     this.host.ownerDocument.removeEventListener('keydown', this.captureKeyHandler, true);
+    this.host.ownerDocument.removeEventListener('click', this.outsideClickHandler, true);
+    this.host.ownerDocument.removeEventListener('focusin', this.outsideFocusHandler, true);
     this.unloadRenderer();
     this.layerEl.remove();
+  }
+
+  private setPinned(pinned: boolean): void {
+    this.pinned = pinned;
+    this.updatePinButton();
+  }
+
+  private updatePinButton(): void {
+    const label = this.pinned
+      ? t('取消固定（失焦后关闭）', 'Unpin (close when focus leaves)')
+      : t('固定预览（失焦不关闭）', 'Pin preview (stay open when focus leaves)');
+    this.pinEl.classList.toggle('is-active', this.pinned);
+    this.pinEl.setAttr('aria-pressed', String(this.pinned));
+    this.pinEl.setAttr('aria-label', label);
+    this.pinEl.setAttr('title', label);
+  }
+
+  private confirmDiscard(onDiscard: () => void): void {
+    if (this.discardPromptOpen) return;
+    this.discardPromptOpen = true;
+    new DiscardChangesModal(
+      this.app,
+      () => {
+        this.discardPromptOpen = false;
+        onDiscard();
+      },
+      () => {
+        this.discardPromptOpen = false;
+      },
+    ).open();
   }
 
   private isDirty(): boolean {
@@ -264,10 +349,10 @@ export class PreviewDrawer {
       action();
       return;
     }
-    new DiscardChangesModal(this.app, () => {
+    this.confirmDiscard(() => {
       this.exitEditMode(false);
       action();
-    }).open();
+    });
   }
 
   private requestExitEdit(): void {
@@ -276,7 +361,7 @@ export class PreviewDrawer {
       this.exitEditMode(true);
       return;
     }
-    new DiscardChangesModal(this.app, () => this.exitEditMode(true)).open();
+    this.confirmDiscard(() => this.exitEditMode(true));
   }
 
   private async enterEditMode(target?: PreviewTarget): Promise<boolean> {

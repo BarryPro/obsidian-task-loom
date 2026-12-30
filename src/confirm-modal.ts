@@ -2,7 +2,13 @@ import { App, Modal } from 'obsidian';
 import { t } from './i18n.ts';
 
 export class DiscardChangesModal extends Modal {
-  constructor(app: App, private readonly onDiscard: () => void) {
+  private discarded = false;
+
+  constructor(
+    app: App,
+    private readonly onDiscard: () => void,
+    private readonly onKeepEditing?: () => void,
+  ) {
     super(app);
   }
 
@@ -37,6 +43,7 @@ export class DiscardChangesModal extends Modal {
       attr: { type: 'button' },
     });
     discardButton.addEventListener('click', () => {
+      this.discarded = true;
       this.close();
       this.onDiscard();
     });
@@ -45,5 +52,6 @@ export class DiscardChangesModal extends Modal {
 
   onClose(): void {
     this.contentEl.empty();
+    if (!this.discarded) this.onKeepEditing?.();
   }
 }

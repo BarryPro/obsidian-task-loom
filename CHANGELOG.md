@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.0 — 2026-12-30
+
+- The preview drawer can now edit the open note in place: click the pencil button in the drawer header (or the task `⋯` menu's "编辑任务") to switch to a Markdown source editor. The caret lands on the task line that was clicked; `Tab` / `Shift+Tab` indent or outdent the selected lines by two spaces for nested checklists; `Cmd/Ctrl+S`, the check button, or the Save button writes the note back.
+- Saving uses `vault.process` with a conflict check: if the note changed elsewhere while editing, the save is refused with a notice and the draft is kept. Closing, switching tasks, or opening another note with unsaved changes asks before discarding.
+- After saving, Task Loom rebuilds its task data and re-renders the preview from the saved file. The editor keeps the same drawer shell on desktop and mobile (full width on narrow screens, save bar above the system safe area).
+- Includes everything from 1.7.1: the drawer closes when focus leaves (unless pinned) and the pin button keeps it open.
+
+## 1.7.1 — 2026-12-30
+
+- The preview drawer now closes when it loses focus (clicking elsewhere in Obsidian or moving keyboard focus outside the panel). Clicking another task or project title still switches the preview directly.
+- Added a pin button in the drawer header: when pinned, clicking outside keeps the drawer open and only the close button (`×`) closes it. Closing the drawer resets the pin so the next preview starts unpinned.
+- Escape closes the drawer only when it is unpinned; pinned previews stay open until `×` is clicked.
+
 ## 1.7.0 — 2026-12-30
 
 - Added the "Daily notes & Thino" integration. Task Loom now reads hand-written `- [ ]` tasks from daily notes and checkboxes nested under Thino `- HH:mm` memos, grouping them under "日报与 Thino" by date in the hierarchy view.
