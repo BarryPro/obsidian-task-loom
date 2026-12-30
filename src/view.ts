@@ -79,6 +79,7 @@ export class TaskLoomView extends ItemView {
     this.viewEl = this.contentEl.createDiv({ cls: 'pl-view' });
     this.plugin.views.add(this);
     this.previewDrawer = new PreviewDrawer(this.app, this.contentEl, this, {
+      ownerLeaf: this.leaf,
       onOpenInTab: (target) => {
         void this.plugin.openInNewTab(target.filePath, target.line);
       },
@@ -104,7 +105,7 @@ export class TaskLoomView extends ItemView {
 
   async onClose(): Promise<void> {
     this.plugin.views.delete(this);
-    this.previewDrawer?.destroy();
+    await this.previewDrawer?.destroy();
     this.previewDrawer = null;
     this.viewEl = null;
     this.resizeObserver?.disconnect();

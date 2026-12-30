@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.0 — 2026-12-31
+
+- The preview drawer editor now uses Obsidian's native Markdown editor in Live Preview mode instead of a plain source textarea. Headings, lists, checkboxes and links render while editing; clicking a line reveals its Markdown source.
+- Added a Live preview / Source toggle in the drawer edit bar. The caret still lands on the clicked task line, and the embedded editor scrolls long notes to that task.
+- `Cmd/Ctrl+S` saves immediately; "Done", `Esc`, closing the drawer, switching tasks and opening another note all save the note first. Obsidian's normal autosave remains active while editing.
+- Hidden frontmatter properties in the embedded editor keep the drawer focused on the note content. Suggestion/link popups and context menus no longer close the drawer while editing.
+- Mobile and foldable layouts show the full-width editor with 16px text, a fixed edit bar and bottom safe-area padding; the footer controls fit down to 320px without horizontal overflow.
+
 ## 1.8.1 — 2026-12-30
 
 - Flattened the interface across all four views. Removed the outer rounded cards around list sections, the column boxes in the board, the timeline frame and the backlog panel; replaced them with hairline dividers, soft hover states and borderless date chips.
