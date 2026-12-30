@@ -59,6 +59,7 @@ Task Loom 的取舍很简单：
 
 - 按原文结构渲染为树：**项目 → 章节分组（如「主线 A」）→ 需求 → checklist**，可逐级展开 / 收起；没有章节标题的任务直接挂在项目下。
 - 每个需求显示当前状态、来源笔记（读其他笔记时）、日期和全部子项进度（如 `1/3`）；checklist 可继续向下嵌套任意层级，每层都有自己的折叠按钮和缩进引导线。
+- 界面保持扁平：层级清单去掉分组外框，需求之间用细线分隔；桌面端需求行右侧的「＋ 排期 / ⋯」在悬停或聚焦时出现，触屏端保持常显；看板、日历与时间线同样去掉了多层边框和重底色。
 - 点击任务标题、checklist 或项目名，会在 Task Loom 内从右侧滑出抽屉预览原笔记，并定位、高亮到对应任务（手机上抽屉占满宽度）；抽屉不会遮罩、变暗或重建左侧任务列表，左侧仍可直接点击其他任务切换预览。默认在点击抽屉外部或按 Esc 时收起；抽屉右上角的图钉按钮可固定预览，固定后失焦不关闭，只能点关闭按钮 `×` 收起（关闭后恢复为未固定）。原有右侧边栏不受影响，抽屉右上角还可一键切到新标签页；按住 Cmd/Ctrl 点击任务则直接在新标签页打开。点击复选框直接写回 `[x]` / `[ ]`。
 - 抽屉右上角的铅笔按钮（或任务 `⋯` 菜单的「编辑任务」）可原地编辑笔记 Markdown：光标直接落在点击的任务行，`Tab` / `Shift+Tab` 调整两格缩进，`Cmd/Ctrl+S` 或保存按钮写回原文件；有未保存修改时关闭、切换任务或打开其他笔记会先确认，保存前若原文已被别处改动会拒绝覆盖并提示。
 - 点击日期胶囊打开日期选择器：今天、明天、下周一、本周末、清除日期，或输入任意日期。
@@ -213,7 +214,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 | 做法 | 参考来源 | Task Loom 的采用方式 |
 |---|---|---|
 | 开源协议从首个提交就写进仓库根目录 | Obsidian Sample Plugin（0BSD）、Tasklines（MIT）、Obsidian Tasks（MIT） | 首个 commit 即包含 [LICENSE](LICENSE)（MIT），README 末尾也注明协议；不是后补 |
-| `manifest.json` 与 `versions.json` 分离 | 官方示例插件 | 根目录提供 `manifest.json`（当前版本 `1.8.0`）和 `versions.json` 映射最低 Obsidian 版本 |
+| `manifest.json` 与 `versions.json` 分离 | 官方示例插件 | 根目录提供 `manifest.json`（当前版本 `1.8.1`）和 `versions.json` 映射最低 Obsidian 版本 |
 | 版本 tag 必须与 `manifest.json` 完全一致，不带 `v` 前缀 | 官方示例插件、Tasklines 发布流程 | `.npmrc` 设置 `tag-version-prefix=""`；发布工作流校验 `tag == manifest.version == package.version` |
 | Release 附件放置 `main.js`、`manifest.json`、`styles.css` | 官方示例插件 README、Tasklines 发布流程 | 发布工作流自动构建并上传这三个文件；这也是 BRAT 能直接安装的前提 |
 | 用 GitHub Actions 自动构建、测试、lint 后创建 Release | 官方示例插件、Tasklines | `.github/workflows/release.yml` 在 tag push 时执行构建、单测、lint、创建 Release，并附带可手动安装的 zip |

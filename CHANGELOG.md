@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.1 — 2026-12-30
+
+- Flattened the interface across all four views. Removed the outer rounded cards around list sections, the column boxes in the board, the timeline frame and the backlog panel; replaced them with hairline dividers, soft hover states and borderless date chips.
+- Header controls are quieter: the project filter and view tabs are text-first without container borders, and the brand icon no longer sits in a filled square.
+- In the desktop hierarchy list, per-row "＋ 排期" and "⋯" actions stay hidden until the row is hovered or focused; touch devices keep them visible at all times.
+- Board cards use a soft surface fill without hard borders, timeline markers are plain dots instead of boxed chips, and calendar grid lines are softened.
+
 ## 1.8.0 — 2026-12-30
 
 - The preview drawer can now edit the open note in place: click the pencil button in the drawer header (or the task `⋯` menu's "编辑任务") to switch to a Markdown source editor. The caret lands on the task line that was clicked; `Tab` / `Shift+Tab` indent or outdent the selected lines by two spaces for nested checklists; `Cmd/Ctrl+S`, the check button, or the Save button writes the note back.
