@@ -18,6 +18,7 @@ export class TaskStore {
   private loaded = false;
   private rebuildToken = 0;
   private rebuildTimer: number | null = null;
+  private lastSignature = '';
 
   constructor(
     private readonly app: App,
@@ -92,12 +93,22 @@ export class TaskStore {
     );
 
     if (token !== this.rebuildToken) return;
-    this.notes = new Map(
+    const nextNotes = new Map(
       parsed
         .filter((note): note is ParsedNote => note !== null)
         .map((note) => [note.path, note]),
     );
-    this.projects = projects.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    const nextProjects = projects.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    const signature = JSON.stringify({
+      projects: nextProjects,
+      notes: [...nextNotes.values()],
+    });
+    if (this.loaded && signature === this.lastSignature) {
+      return;
+    }
+    this.notes = nextNotes;
+    this.projects = nextProjects;
+    this.lastSignature = signature;
     this.loaded = true;
     this.onChange();
   }

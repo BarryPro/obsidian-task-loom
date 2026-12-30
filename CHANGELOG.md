@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.2 — 2026-12-30
+
+- Opening the preview drawer no longer dims or re-renders the task list on the left. The drawer is a plain right-side panel with no backdrop; the left list stays interactive so another task can be clicked to switch the preview directly.
+- Scrolling to the clicked task now only scrolls the drawer body instead of calling `scrollIntoView`, so the left list's scroll position never jumps.
+- The drawer layer stays mounted outside the re-rendered view content, and unchanged task data no longer triggers redundant view renders.
+
 ## 1.6.1 — 2026-12-29
 
 - Fixed unfolded foldables running in Obsidian tablet mode: the global `.is-tablet` button padding is reset for Task Loom controls, so checkboxes stay square, date chips stay compact, and card/row titles, toolbar switches, and action buttons are no longer inflated or squeezed.

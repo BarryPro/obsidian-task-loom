@@ -54,6 +54,7 @@ export class TaskLoomView extends ItemView {
   private renderTimer: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private previewDrawer: PreviewDrawer | null = null;
+  private viewEl: HTMLElement | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: TaskLoomPlugin) {
     super(leaf);
@@ -74,6 +75,7 @@ export class TaskLoomView extends ItemView {
 
   async onOpen(): Promise<void> {
     this.contentEl.addClass('task-loom-view');
+    this.viewEl = this.contentEl.createDiv({ cls: 'pl-view' });
     this.plugin.views.add(this);
     this.previewDrawer = new PreviewDrawer(this.app, this.contentEl, this, {
       onOpenInTab: (target) => {
@@ -100,6 +102,7 @@ export class TaskLoomView extends ItemView {
     this.plugin.views.delete(this);
     this.previewDrawer?.destroy();
     this.previewDrawer = null;
+    this.viewEl = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     if (this.renderTimer !== null) {
@@ -189,13 +192,14 @@ export class TaskLoomView extends ItemView {
   }
 
   private render(): void {
-    this.contentEl.empty();
+    const host = this.viewEl ?? this.contentEl;
+    host.empty();
     this.previewDrawer?.mount();
     this.contentEl.addClass('task-loom-view');
     this.updateSizeClasses();
 
     if (!this.plugin.store.isLoaded) {
-      this.contentEl.createDiv({
+      host.createDiv({
         cls: 'pl-loading',
         text: t('正在读取项目任务…', 'Loading project tasks…'),
       });
@@ -212,7 +216,7 @@ export class TaskLoomView extends ItemView {
     const openRequirements = tasks.filter(
       (task) => isRequirement(task) && !task.checked,
     ).length;
-    const root = this.contentEl.createDiv({ cls: 'pl-root' });
+    const root = host.createDiv({ cls: 'pl-root' });
     const header = root.createDiv({ cls: 'pl-header' });
     const brand = header.createDiv({
       cls: 'pl-brand',

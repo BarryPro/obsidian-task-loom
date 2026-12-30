@@ -1,5 +1,6 @@
 import { App, Component, MarkdownRenderer, Notice, TFile, setIcon } from 'obsidian';
 import { t } from './i18n.ts';
+import { centerScrollTop } from './scroll.ts';
 
 export interface PreviewTarget {
   filePath: string;
@@ -13,7 +14,6 @@ export interface PreviewDrawerOptions {
 
 export class PreviewDrawer {
   readonly layerEl: HTMLElement;
-  private readonly backdropEl: HTMLElement;
   private readonly panelEl: HTMLElement;
   private readonly titleEl: HTMLElement;
   private readonly pathEl: HTMLElement;
@@ -36,12 +36,10 @@ export class PreviewDrawer {
       cls: 'pl-drawer-layer',
       attr: { 'aria-hidden': 'true' },
     });
-    this.backdropEl = this.layerEl.createDiv({ cls: 'pl-drawer-backdrop' });
     this.panelEl = this.layerEl.createDiv({
       cls: 'pl-drawer-panel',
       attr: {
         role: 'dialog',
-        'aria-modal': 'true',
         'aria-label': t('笔记预览', 'Note preview'),
       },
     });
@@ -63,7 +61,6 @@ export class PreviewDrawer {
       cls: 'pl-drawer-body markdown-rendered',
     });
 
-    this.backdropEl.addEventListener('click', () => this.close());
     this.closeEl.addEventListener('click', () => this.close());
     this.openInTabEl.addEventListener('click', () => {
       const target = this.target;
@@ -227,7 +224,16 @@ export class PreviewDrawer {
     const hit = matches[0];
     if (!hit) return;
     hit.addClass('pl-drawer-hit');
-    hit.scrollIntoView({ block: 'center' });
+    const bodyRect = this.bodyEl.getBoundingClientRect();
+    const hitRect = hit.getBoundingClientRect();
+    const itemOffsetTop = hitRect.top - bodyRect.top + this.bodyEl.scrollTop;
+    this.bodyEl.scrollTop = centerScrollTop(
+      this.bodyEl.scrollTop,
+      this.bodyEl.clientHeight,
+      this.bodyEl.scrollHeight,
+      itemOffsetTop,
+      hitRect.height,
+    );
   }
 
   private scrollToNearestLine(line: number): void {
