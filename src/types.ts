@@ -15,6 +15,19 @@ export type ThisWeekMode = 'calendar-week' | 'next-7' | 'next-14' | 'next-30';
 
 export type OpenFileMode = 'drawer' | 'tab';
 
+export type DailyNotesRange = 'recent-7' | 'recent-14' | 'recent-30' | 'recent-90' | 'all';
+
+export type TaskSource = 'project' | 'daily';
+
+export type DailyTaskKind = 'todo' | 'thino' | 'note';
+
+export const DAILY_GROUP = '__daily__';
+
+export function projectDisplayName(project: string, chinese: boolean): string {
+  if (project !== DAILY_GROUP) return project;
+  return chinese ? '日报与 Thino' : 'Daily & Thino';
+}
+
 export interface TaskLoomSettings {
   projectsFolder: string;
   excludedFolders: string[];
@@ -23,6 +36,11 @@ export interface TaskLoomSettings {
   boardLabels: Partial<Record<BoardBucket, string>>;
   openMode: OpenFileMode;
   touchDrag: boolean;
+  dailyNotesEnabled: boolean;
+  dailyNotesFolder: string;
+  dailyNotesRange: DailyNotesRange;
+  dailyNotesThino: boolean;
+  dailyNotesLogseq: boolean;
 }
 
 export const DEFAULT_PROJECTS_FOLDER = '1-Projects 项目';
@@ -39,12 +57,18 @@ export const DEFAULT_SETTINGS: TaskLoomSettings = {
   boardLabels: {},
   openMode: 'drawer',
   touchDrag: true,
+  dailyNotesEnabled: true,
+  dailyNotesFolder: '',
+  dailyNotesRange: 'recent-30',
+  dailyNotesThino: true,
+  dailyNotesLogseq: true,
 };
 
 export interface ProjectInfo {
   name: string;
   path: string;
   homeNotePath: string | null;
+  kind?: TaskSource;
 }
 
 export interface TaskNode {
@@ -67,6 +91,11 @@ export interface TaskNode {
   parentId: string | null;
   children: string[];
   depth: number;
+  source: TaskSource;
+  dailyKind?: DailyTaskKind;
+  dailyDate?: string;
+  memoTime?: string;
+  memoText?: string;
 }
 
 export interface ParsedNote {

@@ -72,6 +72,14 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
   const selectedTasks = visible
     .filter((task) => task.due === selectedDate)
     .sort(compareDayTasks);
+  const selectedCollected = visible
+    .filter(
+      (task) => task.source === 'daily'
+        && task.dailyDate === selectedDate
+        && task.due !== selectedDate,
+    )
+    .sort(compareDayTasks);
+  const selectedTotal = selectedTasks.length + selectedCollected.length;
 
   const toolbar = main.createDiv({ cls: 'pl-cal-toolbar' });
   const nav = toolbar.createDiv({ cls: 'pl-cal-nav' });
@@ -131,7 +139,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     text: t(`${scheduledThisMonth} 条已排期`, `${scheduledThisMonth} scheduled`),
   });
 
-  if (selectedTasks.length === 0 && unscheduled.length > 0) {
+  if (selectedTotal === 0 && unscheduled.length > 0) {
     const banner = main.createDiv({ cls: 'pl-cal-banner', attr: { role: 'status' } });
     const bannerIcon = banner.createSpan({ cls: 'pl-cal-banner-icon' });
     setIcon(bannerIcon, 'calendar-plus');
@@ -203,6 +211,9 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     const dayTasks = visible
       .filter((task) => task.due === cell.iso)
       .sort(compareDayTasks);
+    if (visible.some((task) => task.source === 'daily' && task.dailyDate === cell.iso)) {
+      day.classList.add('is-has-daily');
+    }
     const dots = day.createDiv({ cls: 'pl-cal-dots' });
     for (const task of dayTasks.slice(0, 3)) {
       dots.createSpan({ cls: `pl-cal-dot ${accentClass(task.project)}` });
@@ -286,7 +297,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
   });
   agendaTitle.createSpan({
     cls: 'pl-cal-agenda-count',
-    text: t(`${selectedTasks.length} 条`, `${selectedTasks.length}`),
+    text: t(`${selectedTotal} 条`, `${selectedTotal}`),
   });
   if (selectedDate !== ctx.today) {
     const todayButton = agendaHead.createEl('button', {
@@ -310,7 +321,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     });
   }
   const agendaList = agenda.createDiv({ cls: 'pl-cal-agenda-list' });
-  if (selectedTasks.length === 0) {
+  if (selectedTotal === 0) {
     agendaList.createDiv({
       cls: 'pl-cal-agenda-empty',
       text: t(
@@ -324,6 +335,22 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
         hideDate: true,
         className: 'pl-agenda-chip',
       });
+    }
+    if (selectedCollected.length > 0) {
+      const collectedHead = agendaList.createDiv({ cls: 'pl-cal-collected-head' });
+      collectedHead.createSpan({
+        text: t('当日日报与 Thino', 'Captured that day'),
+      });
+      collectedHead.createSpan({
+        cls: 'pl-cal-collected-count',
+        text: String(selectedCollected.length),
+      });
+      for (const task of selectedCollected) {
+        createTaskChip(agendaList, task, ctx, {
+          hideDate: true,
+          className: 'pl-agenda-chip is-collected',
+        });
+      }
     }
   }
 }

@@ -1,4 +1,12 @@
 import { App, TFile } from 'obsidian';
+import { resolveDailyNotesConfig } from './daily-config.ts';
+import {
+  dailyDateFromPath,
+  isDailyDateInRange,
+  isDailyNotePath,
+  parseDailyNote,
+} from './daily.ts';
+import { todayIso } from './dates.ts';
 import {
   isExcludedPath,
   isPathInside,
@@ -6,6 +14,7 @@ import {
   projectOfPath,
 } from './paths.ts';
 import { parseMarkdownTasks } from './parser.ts';
+import { DAILY_GROUP } from './types.ts';
 import type { ParsedNote, ProjectInfo, TaskLoomSettings, TaskNode } from './types.ts';
 
 function projectPathFor(projectsRoot: string, project: string): string {
@@ -92,13 +101,65 @@ export class TaskStore {
       }),
     );
 
+    const dailyConfig = resolveDailyNotesConfig(this.app, settings);
+    const parsedDaily: ParsedNote[] = [];
+    if (settings.dailyNotesEnabled) {
+      const dailyFiles = this.app.vault
+        .getMarkdownFiles()
+        .filter((file) => {
+          const inFolder = dailyConfig.folder
+            ? isPathInside(file.path, dailyConfig.folder)
+            : !file.path.includes('/');
+          return inFolder
+            && isDailyNotePath(file.path)
+            && !isExcludedPath(file.path, settings.excludedFolders);
+        })
+        .sort((a, b) => b.path.localeCompare(a.path));
+      const today = todayIso();
+      const dailyResults = await Promise.all(
+        dailyFiles.map(async (file) => {
+          const date = dailyDateFromPath(file.path);
+          if (!date || !isDailyDateInRange(date, today, settings.dailyNotesRange)) {
+            return null;
+          }
+          try {
+            const content = await this.app.vault.cachedRead(file);
+            return parseDailyNote(content, file.path, date, dailyConfig.folder, {
+              includeThino: settings.dailyNotesThino,
+              includeLogseq: settings.dailyNotesLogseq,
+            });
+          } catch (error) {
+            console.error(`Task Loom: failed to read daily note ${file.path}`, error);
+            return null;
+          }
+        }),
+      );
+      for (const note of dailyResults) {
+        if (note && note.tasks.length > 0) parsedDaily.push(note);
+      }
+    }
+
     if (token !== this.rebuildToken) return;
     const nextNotes = new Map(
-      parsed
-        .filter((note): note is ParsedNote => note !== null)
+      [
+        ...parsed.filter((note): note is ParsedNote => note !== null),
+        ...parsedDaily,
+      ]
         .map((note) => [note.path, note]),
     );
-    const nextProjects = projects.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    if (parsedDaily.length > 0) {
+      projects.push({
+        name: DAILY_GROUP,
+        path: dailyConfig.folder,
+        homeNotePath: null,
+        kind: 'daily',
+      });
+    }
+    const nextProjects = projects.sort((a, b) => {
+      if (a.kind === 'daily') return 1;
+      if (b.kind === 'daily') return -1;
+      return a.name.localeCompare(b.name, 'zh-CN');
+    });
     const signature = JSON.stringify({
       projects: nextProjects,
       notes: [...nextNotes.values()],
@@ -154,6 +215,9 @@ export class TaskStore {
   private isRelevantPath(filePath: string): boolean {
     const settings = this.getSettings();
     const root = normalizeFolderPath(settings.projectsFolder);
-    return isPathInside(filePath, root);
+    if (isPathInside(filePath, root)) return true;
+    if (!settings.dailyNotesEnabled || !isDailyNotePath(filePath)) return false;
+    const folder = resolveDailyNotesConfig(this.app, settings).folder;
+    return folder ? isPathInside(filePath, folder) : !filePath.includes('/');
   }
 }

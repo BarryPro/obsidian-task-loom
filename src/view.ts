@@ -14,6 +14,7 @@ import { isRequirement } from './parser.ts';
 import { PreviewDrawer } from './preview-drawer.ts';
 import type { PreviewTarget } from './preview-drawer.ts';
 import { TaskPickerModal } from './task-picker-modal.ts';
+import { projectDisplayName } from './types.ts';
 import type { BoardBucket, GalleryState, ProjectInfo, TaskNode, ViewMode } from './types.ts';
 import { renderBoardView } from './views/board-view.ts';
 import { renderCalendarView } from './views/calendar-view.ts';
@@ -216,6 +217,11 @@ export class TaskLoomView extends ItemView {
     const openRequirements = tasks.filter(
       (task) => isRequirement(task) && !task.checked,
     ).length;
+    const dailyOpen = tasks.filter(
+      (task) => task.source === 'daily' && isRequirement(task) && !task.checked,
+    ).length;
+    const projectCount = projects.filter((project) => project.kind !== 'daily').length;
+    const projectOpen = openRequirements - dailyOpen;
     const root = host.createDiv({ cls: 'pl-root' });
     const header = root.createDiv({ cls: 'pl-header' });
     const brand = header.createDiv({
@@ -228,16 +234,28 @@ export class TaskLoomView extends ItemView {
     brandText.createDiv({ cls: 'pl-brand-title', text: 'Task Loom' });
     brandText.createDiv({
       cls: 'pl-brand-sub',
-      text: t(
-        `${projects.length} 个项目 · ${openRequirements} 条未完成`,
-        `${projects.length} projects · ${openRequirements} open`,
-      ),
+      text: dailyOpen > 0
+        ? t(
+          `${projectCount} 个项目 · ${projectOpen} 条需求 · ${dailyOpen} 条日报/Thino`,
+          `${projectCount} projects · ${projectOpen} requirements · ${dailyOpen} daily/Thino`,
+        )
+        : t(
+          `${projectCount} 个项目 · ${openRequirements} 条未完成`,
+          `${projectCount} projects · ${openRequirements} open`,
+        ),
     });
 
     const controls = header.createDiv({ cls: 'pl-controls' });
     this.renderProjectMenu(controls, projects, tasks, openRequirements);
     this.renderViewTabs(controls);
     this.renderCompletedToggle(controls);
+    createIconButton(
+      controls,
+      'plus',
+      t('快速收集到日报 / Thino', 'Quick capture to daily / Thino'),
+      () => this.plugin.openQuickCapture(),
+      'pl-capture-btn',
+    );
     createIconButton(
       controls,
       'refresh-cw',
@@ -280,6 +298,9 @@ export class TaskLoomView extends ItemView {
       ? null
       : projects.find((project) => project.name === this.projectFilter) ?? null;
     const visibleCount = current ? projectCount(current.name) : totalOpen;
+    const currentLabel = current
+      ? projectDisplayName(current.name, isChinese())
+      : t('全部项目', 'All projects');
 
     const button = parent.createEl('button', {
       cls: `pl-filter-btn ${current ? 'is-active' : ''}`.trim(),
@@ -293,7 +314,7 @@ export class TaskLoomView extends ItemView {
     setIcon(folderIcon, 'folder');
     button.createSpan({
       cls: 'pl-filter-label',
-      text: current ? current.name : t('全部项目', 'All projects'),
+      text: currentLabel,
     });
     button.createSpan({ cls: 'pl-filter-count', text: String(visibleCount) });
     const chevron = button.createSpan({ cls: 'pl-filter-chevron' });
@@ -315,9 +336,10 @@ export class TaskLoomView extends ItemView {
       });
       if (projects.length > 0) menu.addSeparator();
       for (const project of projects) {
+        const displayName = projectDisplayName(project.name, isChinese());
         menu.addItem((item) => {
           item
-            .setTitle(`${project.name} (${projectCount(project.name)})`)
+            .setTitle(`${displayName} (${projectCount(project.name)})`)
             .setChecked(this.projectFilter === project.name)
             .onClick(() => {
               if (this.projectFilter === project.name) return;

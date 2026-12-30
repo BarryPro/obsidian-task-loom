@@ -1003,6 +1003,17 @@
   white-space: nowrap;
 }
 
+.pl-root .pl-section-open {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+}
+
+.pl-root .pl-section-open svg {
+  width: 13px;
+  height: 13px;
+}
+
 .pl-req-list {
   overflow: hidden;
   border: 1px solid var(--pl-border);
@@ -1639,6 +1650,53 @@
 .pl-cal-day.is-drop-target {
   background: color-mix(in srgb, var(--interactive-accent) 16%, var(--background-primary));
   box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+
+.pl-cal-day.is-has-daily {
+  position: relative;
+}
+
+.pl-cal-day.is-has-daily::after {
+  content: '';
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pl-color-5);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.pl-cal-collected-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 4px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--pl-border);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pl-cal-collected-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pl-color-5) 16%, transparent);
+  color: var(--pl-color-5);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.pl-agenda-chip.is-collected {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--pl-color-5) 70%, transparent);
 }
 
 .pl-cal-day-head {
@@ -2400,6 +2458,98 @@
   background: transparent;
 }
 
+/* Quick capture modal */
+
+.modal.pl-capture-modal-shell {
+  width: min(460px, calc(100vw - 32px));
+  max-width: 460px;
+}
+
+.pl-capture-modal h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.pl-capture-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.pl-capture-field.is-hidden,
+.pl-capture-task-row.is-hidden {
+  display: none;
+}
+
+.pl-capture-field label {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.pl-capture-select,
+.pl-capture-text {
+  width: 100%;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 7px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.pl-capture-select {
+  height: 34px;
+  padding: 0 9px;
+}
+
+.pl-capture-text {
+  min-height: 92px;
+  padding: 8px 9px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.pl-capture-task-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 8px;
+  color: var(--text-normal);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pl-capture-hint {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.pl-capture-modal .pl-btn {
+  padding: 7px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 7px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 12.5px;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.pl-capture-modal .pl-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.pl-capture-modal .pl-btn.mod-cta {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent, #fff);
+}
+
 /* Task picker modal */
 
 .modal.pl-picker-modal-shell {
@@ -2895,9 +3045,9 @@
   .pl-header {
     display: grid;
     grid-template-areas:
-      'brand filter refresh'
-      'tabs tabs switch';
-    grid-template-columns: auto minmax(0, 1fr) auto;
+      'brand filter capture refresh'
+      'tabs tabs tabs switch';
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 6px 8px;
     padding: 7px 10px;
@@ -2940,6 +3090,10 @@
 
   .pl-refresh-btn {
     grid-area: refresh;
+  }
+
+  .pl-capture-btn {
+    grid-area: capture;
   }
 
   .pl-cal-toolbar,
@@ -3561,6 +3715,15 @@
     max-width: 460px;
   }
 
+  .modal.pl-capture-modal-shell {
+    width: calc(100vw - 24px);
+    max-width: 460px;
+  }
+
+  .pl-capture-modal-shell .pl-capture-modal {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
   .pl-date-modal-shell .pl-date-modal {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
@@ -3606,6 +3769,30 @@
 }
 
 @media (hover: none), (pointer: coarse) {
+  .pl-capture-select,
+  .pl-capture-text {
+    font-size: 16px;
+  }
+
+  .pl-capture-select {
+    height: 46px;
+  }
+
+  .pl-capture-text {
+    min-height: 112px;
+  }
+
+  .pl-capture-task-row {
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .pl-capture-modal .pl-btn {
+    min-height: 44px;
+    padding: 9px 13px;
+    font-size: 13.5px;
+  }
+
   .pl-date-modal .pl-date-input {
     height: 46px;
     font-size: 16px;
@@ -3982,9 +4169,9 @@
   .pl-header {
     display: grid;
     grid-template-areas:
-      'tabs tabs tabs'
-      'filter switch refresh';
-    grid-template-columns: minmax(0, 1fr) auto auto;
+      'tabs tabs tabs tabs'
+      'filter switch capture refresh';
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     align-items: center;
     gap: 6px;
     min-height: 0;
@@ -4058,7 +4245,8 @@
     font-weight: 600;
   }
 
-  .pl-root .pl-icon-btn.pl-refresh-btn {
+  .pl-root .pl-icon-btn.pl-refresh-btn,
+  .pl-root .pl-icon-btn.pl-capture-btn {
     grid-area: refresh;
     flex-basis: 34px;
     width: 34px;
@@ -4067,6 +4255,10 @@
     border: 1px solid var(--pl-border);
     border-radius: 9px;
     background: var(--pl-surface-2);
+  }
+
+  .pl-root .pl-icon-btn.pl-capture-btn {
+    grid-area: capture;
   }
 
   /* List view: flat rows with the menu affordance beside the title */

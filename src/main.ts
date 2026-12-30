@@ -1,6 +1,17 @@
 import { Notice, Plugin, TFile } from 'obsidian';
 import { normalizeBoardLabels } from './board.ts';
 import {
+  appendThinoMemo,
+  defaultDailySkeleton,
+  fillDailyTemplate,
+  insertDailyTodoTask,
+  insertProjectRequirement,
+} from './capture.ts';
+import { QuickCaptureModal } from './capture-modal.ts';
+import type { CapturePayload } from './capture-modal.ts';
+import { dailyNotePathFor, resolveDailyNotesConfig } from './daily-config.ts';
+import { normalizeDailyNotesRange } from './daily.ts';
+import {
   bucketDropDate,
   isValidIsoDate,
   normalizeThisWeekMode,
@@ -24,6 +35,12 @@ import type {
 } from './types.ts';
 import { TaskLoomView, VIEW_TYPE_TASK_LOOM } from './view.ts';
 import { rewriteLine, setDueDateInLine, toggleCheckboxInLine } from './writeback.ts';
+
+function currentTimeLabel(now: Date = new Date()): string {
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
 
 function cloneDefaults(): TaskLoomSettings {
   return {
@@ -65,6 +82,13 @@ export default class TaskLoomPlugin extends Plugin {
       name: t('重新读取项目任务', 'Reload project tasks'),
       callback: () => {
         void this.store.rebuild();
+      },
+    });
+    this.addCommand({
+      id: 'quick-capture',
+      name: t('快速收集到日报 / Thino', 'Quick capture to daily note / Thino'),
+      callback: () => {
+        this.openQuickCapture();
       },
     });
     this.addSettingTab(new TaskLoomSettingTab(this.app, this));
@@ -275,6 +299,94 @@ export default class TaskLoomPlugin extends Plugin {
     }
   }
 
+  openQuickCapture(): void {
+    const config = resolveDailyNotesConfig(this.app, this.settings);
+    new QuickCaptureModal(this.app, {
+      projects: this.store.getProjects(),
+      dailyFolder: config.folder,
+      today: todayIso(),
+      onSubmit: (payload) => this.capture(payload),
+    }).open();
+  }
+
+  private async capture(payload: CapturePayload): Promise<boolean> {
+    try {
+      if (payload.destination === 'project') {
+        const project = payload.project;
+        if (!project?.homeNotePath) {
+          new Notice(t('这个项目没有可写入的主页笔记。', 'This project has no home note to write to.'));
+          return false;
+        }
+        const file = this.app.vault.getAbstractFileByPath(project.homeNotePath);
+        if (!(file instanceof TFile)) {
+          new Notice(t('找不到项目主页。', 'Project note not found.'));
+          return false;
+        }
+        await this.app.vault.process(file, (content) =>
+          insertProjectRequirement(content, payload.text));
+        await this.store.rebuild();
+        new Notice(t(
+          `已加入「${project.name}」任务区。`,
+          `Added to ${project.name}.`,
+        ));
+        return true;
+      }
+
+      const date = todayIso();
+      const time = currentTimeLabel();
+      const config = resolveDailyNotesConfig(this.app, this.settings);
+      const path = dailyNotePathFor(config.folder, date);
+      let file = this.app.vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile)) {
+        if (config.folder && !this.app.vault.getAbstractFileByPath(config.folder)) {
+          try {
+            await this.app.vault.createFolder(config.folder);
+          } catch (error) {
+            if (!/exists/i.test(String(error))) throw error;
+          }
+        }
+        const template = config.template ? await this.readTemplate(config.template) : null;
+        const initial = template
+          ? fillDailyTemplate(template, date, time)
+          : defaultDailySkeleton(date);
+        file = await this.app.vault.create(path, initial);
+      }
+      if (!(file instanceof TFile)) throw new Error('Daily note was not created');
+      await this.app.vault.process(file, (content) => (
+        payload.destination === 'thino'
+          ? appendThinoMemo(content, {
+            time,
+            text: payload.text,
+            asTask: payload.asTask,
+          })
+          : insertDailyTodoTask(content, payload.text)
+      ));
+      await this.store.rebuild();
+      new Notice(
+        payload.destination === 'thino'
+          ? t(`已写入今日日报的 Thino 备忘录（${time}）。`, `Saved to today's Thino memo (${time}).`)
+          : t('已写入今日日报的 #Todo 区域。', "Added to today's daily #Todo section."),
+      );
+      return true;
+    } catch (error) {
+      console.error('Task Loom: quick capture failed', error);
+      new Notice(t('收集失败，请检查文件权限后重试。', 'Capture failed. Check file access and try again.'));
+      return false;
+    }
+  }
+
+  private async readTemplate(templatePath: string): Promise<string | null> {
+    const path = templatePath.endsWith('.md') ? templatePath : `${templatePath}.md`;
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return null;
+    try {
+      return await this.app.vault.read(file);
+    } catch (error) {
+      console.error('Task Loom: failed to read daily template', error);
+      return null;
+    }
+  }
+
   private findTaskLoomView(event?: MouseEvent): TaskLoomView | null {
     const currentTarget = event?.currentTarget;
     if (currentTarget instanceof Element) {
@@ -300,6 +412,8 @@ export default class TaskLoomPlugin extends Plugin {
     next.boardLabels = normalizeBoardLabels(next.boardLabels);
     next.openMode = normalizeOpenFileMode(next.openMode);
     next.touchDrag = normalizeTouchDragSetting(next.touchDrag);
+    next.dailyNotesFolder = next.dailyNotesFolder.trim();
+    next.dailyNotesRange = normalizeDailyNotesRange(next.dailyNotesRange);
     this.settings = next;
     await this.saveData(this.settings);
     await this.store.rebuild();
@@ -326,6 +440,13 @@ export default class TaskLoomPlugin extends Plugin {
       boardLabels: normalizeBoardLabels(saved?.boardLabels),
       openMode: normalizeOpenFileMode(saved?.openMode),
       touchDrag: normalizeTouchDragSetting(saved?.touchDrag),
+      dailyNotesEnabled: saved?.dailyNotesEnabled !== false,
+      dailyNotesFolder: typeof saved?.dailyNotesFolder === 'string'
+        ? saved.dailyNotesFolder.trim()
+        : '',
+      dailyNotesRange: normalizeDailyNotesRange(saved?.dailyNotesRange),
+      dailyNotesThino: saved?.dailyNotesThino !== false,
+      dailyNotesLogseq: saved?.dailyNotesLogseq !== false,
     };
   }
 

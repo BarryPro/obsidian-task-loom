@@ -7,6 +7,7 @@ import {
 import { BOARD_BUCKETS, boardBucketLabel } from '../board.ts';
 import { t } from '../i18n.ts';
 import { isRequirement, taskMap, taskProgress } from '../parser.ts';
+import { projectDisplayName } from '../types.ts';
 import type { BoardBucket, TaskNode, ThisWeekMode } from '../types.ts';
 import {
   ALL_PROJECTS,
@@ -352,7 +353,7 @@ function renderBoardCard(
   if (ctx.projectFilter === ALL_PROJECTS) {
     const project = meta.createSpan({ cls: 'pl-card-project' });
     createProjectDot(project, task.project);
-    project.createSpan({ text: task.project });
+    project.createSpan({ text: projectDisplayName(task.project, ctx.chinese) });
   }
   if (task.section) {
     meta.createSpan({ cls: 'pl-card-section', text: task.section });

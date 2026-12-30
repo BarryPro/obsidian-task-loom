@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0 — 2026-12-30
+
+- Added the "Daily notes & Thino" integration. Task Loom now reads hand-written `- [ ]` tasks from daily notes and checkboxes nested under Thino `- HH:mm` memos, grouping them under "日报与 Thino" by date in the hierarchy view.
+- Generated sections (`gh-digest`, `hf-digest`, `chip-digest`, `english-digest`, `ai-news`, `agent-digest`, `agent-daily-todo`) are always skipped so digest checklists and session logs never flood tasks. The lookback defaults to 30 days and can be set to 7 / 14 / 90 days or all daily notes.
+- Calendar day agendas now list tasks captured in that day's daily note or Thino memo below scheduled requirements, and mark those dates with a subtle dot. Daily/Thino tasks can be checked, scheduled, dragged, and previewed in the drawer with writes going back to the original line.
+- Added Quick Capture (`+` in the header or the command palette): write a Thino memo in today's daily note (optionally with a nested checkbox task), add a task under `### Logseq & #Todo`, or add a requirement to the task section of a project home note.
+- Added settings for enabling the daily/Thino source, overriding the daily folder (defaults to Obsidian's core Daily notes folder), choosing the date range, and toggling Thino vs daily #Todo/hand-written checkboxes.
+- Updated the phone header so Quick Capture sits inline with the filter, completed toggle, and refresh buttons; added mobile styles for the Quick Capture modal and the calendar's captured-task agenda.
+
 ## 1.6.2 — 2026-12-30
 
 - Opening the preview drawer no longer dims or re-renders the task list on the left. The drawer is a plain right-side panel with no backdrop; the left list stays interactive so another task can be clicked to switch the preview directly.

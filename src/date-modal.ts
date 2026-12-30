@@ -8,7 +8,8 @@ import {
   todayIso,
   weekdayIndex,
 } from './dates.ts';
-import { t } from './i18n.ts';
+import { isChinese, t } from './i18n.ts';
+import { projectDisplayName } from './types.ts';
 import type { TaskNode } from './types.ts';
 
 export interface DatePickerOptions {
@@ -35,7 +36,7 @@ export class DatePickerModal extends Modal {
       cls: 'pl-date-task',
       text: this.options.task.displayText || t('（未命名需求）', '(Untitled requirement)'),
     });
-    const metaParts = [this.options.task.project];
+    const metaParts = [projectDisplayName(this.options.task.project, isChinese())];
     if (this.options.task.section) metaParts.push(this.options.task.section);
     contentEl.createDiv({ cls: 'pl-date-project', text: metaParts.join(' · ') });
 

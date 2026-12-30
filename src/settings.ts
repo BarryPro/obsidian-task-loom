@@ -7,6 +7,8 @@ import {
   isBoardBucket,
   normalizeBoardLabel,
 } from './board.ts';
+import { getCoreDailyNotesConfig } from './daily-config.ts';
+import { normalizeDailyNotesRange } from './daily.ts';
 import { normalizeThisWeekMode } from './dates.ts';
 import { isChinese, t } from './i18n.ts';
 import { normalizeOpenFileMode } from './open-mode.ts';
@@ -66,6 +68,78 @@ export class TaskLoomSettingTab extends PluginSettingTab {
               key: 'excludedFolders',
               rows: 5,
               placeholder: '5-Template 模板\n2-Areas 领域/260-Finance 财务\n2-Areas 领域/280-Relationship 人脉',
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
+        heading: t('日报与 Thino', 'Daily notes & Thino'),
+        items: [
+          {
+            name: t('读取日报与 Thino', 'Read daily notes & Thino'),
+            desc: t(
+              '把日报里手写的 - [ ] 和 Thino 备忘录（- HH:mm）下的复选框汇总进 Task Loom；自动汇总区块（GitHub / 论文 / 芯片 / 英语 / 资讯 / Agent 交付 / MyFlicker 会话任务）始终跳过。',
+              'Include hand-written - [ ] checkboxes and checkboxes nested under Thino memos (- HH:mm) from daily notes. Auto-generated digest blocks are always skipped.',
+            ),
+            control: {
+              type: 'toggle',
+              key: 'dailyNotesEnabled',
+              defaultValue: true,
+            },
+          },
+          {
+            name: t('日报目录', 'Daily notes folder'),
+            desc: t(
+              `留空跟随 Obsidian 核心「日记」设置的目录（当前：${getCoreDailyNotesConfig(this.app).folder || 'Vault 根目录'}）。`,
+              `Leave empty to follow Obsidian's core Daily notes folder (current: ${getCoreDailyNotesConfig(this.app).folder || 'vault root'}).`,
+            ),
+            control: {
+              type: 'text',
+              key: 'dailyNotesFolder',
+              placeholder: getCoreDailyNotesConfig(this.app).folder || 'YYYY-MM-DD.md',
+            },
+          },
+          {
+            name: t('读取范围', 'Date range'),
+            desc: t(
+              '只读取最近这些天的日报，避免把很久以前的 Thino 备忘录一次性带进待办；需要时可切到「全部」。',
+              'Only read daily notes from this window so old Thino memos do not flood the task list. Switch to All when needed.',
+            ),
+            control: {
+              type: 'dropdown',
+              key: 'dailyNotesRange',
+              options: {
+                'recent-7': t('最近 7 天', 'Last 7 days'),
+                'recent-14': t('最近 14 天', 'Last 14 days'),
+                'recent-30': t('最近 30 天（默认）', 'Last 30 days (default)'),
+                'recent-90': t('最近 90 天', 'Last 90 days'),
+                all: t('全部日报', 'All daily notes'),
+              },
+            },
+          },
+          {
+            name: t('读取 Thino 备忘录中的复选框', 'Read checkboxes inside Thino memos'),
+            desc: t(
+              '识别日报里 - HH:mm 开头的 Thino 备忘录，把其缩进下的 - [ ] 当作任务，并保留时间与备忘录原文作为上下文。',
+              'Treat indented - [ ] checkboxes below a - HH:mm Thino memo as tasks, keeping the memo time and text as context.',
+            ),
+            control: {
+              type: 'toggle',
+              key: 'dailyNotesThino',
+              defaultValue: true,
+            },
+          },
+          {
+            name: t('读取日报 #Todo 与手写复选框', 'Read daily #Todo and hand-written checkboxes'),
+            desc: t(
+              '读取日报里除自动汇总区块外的普通 - [ ]；Logseq & #Todo 分组会标为 #Todo，其余按所在章节归组。',
+              'Read ordinary - [ ] checkboxes outside generated digest blocks. The Logseq & #Todo section is tagged as #Todo; other tasks keep their headings.',
+            ),
+            control: {
+              type: 'toggle',
+              key: 'dailyNotesLogseq',
+              defaultValue: true,
             },
           },
         ],
@@ -199,8 +273,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
           {
             name: t('恢复默认设置', 'Restore defaults'),
             desc: t(
-              '恢复默认目录、排除列表、扫描模式、触屏交互、本周分界与看板列名。不会修改任何项目笔记。',
-              'Restore the default folder, exclusions, scope, touch interaction, week boundary, and board labels. Project notes are untouched.',
+              '恢复默认目录、排除列表、扫描模式、日报与 Thino、触屏交互、本周分界与看板列名。不会修改任何笔记。',
+              'Restore the default folders, exclusions, scope, daily/Thino options, touch interaction, week boundary, and board labels. Notes are untouched.',
             ),
             render: (setting) => {
               setting.addButton((button) => {
@@ -232,6 +306,16 @@ export class TaskLoomSettingTab extends PluginSettingTab {
         return this.plugin.settings.openMode;
       case 'touchDrag':
         return this.plugin.settings.touchDrag;
+      case 'dailyNotesEnabled':
+        return this.plugin.settings.dailyNotesEnabled;
+      case 'dailyNotesFolder':
+        return this.plugin.settings.dailyNotesFolder;
+      case 'dailyNotesRange':
+        return this.plugin.settings.dailyNotesRange;
+      case 'dailyNotesThino':
+        return this.plugin.settings.dailyNotesThino;
+      case 'dailyNotesLogseq':
+        return this.plugin.settings.dailyNotesLogseq;
       default:
         if (key.startsWith(BOARD_LABEL_KEY_PREFIX)) {
           const bucket = key.slice(BOARD_LABEL_KEY_PREFIX.length);
@@ -274,6 +358,31 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       case 'touchDrag':
         await this.plugin.updateSettings({
           touchDrag: value !== false,
+        });
+        break;
+      case 'dailyNotesEnabled':
+        await this.plugin.updateSettings({
+          dailyNotesEnabled: value !== false,
+        });
+        break;
+      case 'dailyNotesFolder':
+        await this.plugin.updateSettings({
+          dailyNotesFolder: typeof value === 'string' ? value.trim() : '',
+        });
+        break;
+      case 'dailyNotesRange':
+        await this.plugin.updateSettings({
+          dailyNotesRange: normalizeDailyNotesRange(value),
+        });
+        break;
+      case 'dailyNotesThino':
+        await this.plugin.updateSettings({
+          dailyNotesThino: value !== false,
+        });
+        break;
+      case 'dailyNotesLogseq':
+        await this.plugin.updateSettings({
+          dailyNotesLogseq: value !== false,
         });
         break;
       default:

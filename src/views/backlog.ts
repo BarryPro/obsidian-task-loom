@@ -1,4 +1,5 @@
 import { t } from '../i18n.ts';
+import { projectDisplayName } from '../types.ts';
 import type { TaskNode } from '../types.ts';
 import {
   ALL_PROJECTS,
@@ -74,7 +75,10 @@ export function renderBacklog(
     if (showGroupHeads) {
       const groupHead = group.createDiv({ cls: 'pl-backlog-group-head' });
       createProjectDot(groupHead, name);
-      groupHead.createSpan({ cls: 'pl-backlog-group-name', text: name });
+      groupHead.createSpan({
+        cls: 'pl-backlog-group-name',
+        text: projectDisplayName(name, ctx.chinese),
+      });
       groupHead.createSpan({
         cls: 'pl-backlog-group-count',
         text: String(projectTasks.length),
@@ -98,7 +102,7 @@ function renderBacklogRow(
     attr: {
       'data-task-id': task.id,
       role: 'listitem',
-      title: `${task.project} · ${titleText}`,
+      title: `${projectDisplayName(task.project, ctx.chinese)} · ${titleText}`,
     },
   });
   makeDraggable(row, task, ctx);

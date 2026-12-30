@@ -1,9 +1,9 @@
 import { isValidIsoDate } from './dates.ts';
 import type { ParsedNote, TaskNode } from './types.ts';
 
-const TASK_LINE_RE = /^(\s*)((?:[-*+]|\d+[.)]))\s+\[([^\]])\](?:\s+(.*))?$/;
-const HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
-const FENCE_RE = /^(`{3,}|~{3,})/;
+export const TASK_LINE_RE = /^(\s*)((?:[-*+]|\d+[.)]))\s+\[([^\]])\](?:\s+(.*))?$/;
+export const HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+export const FENCE_RE = /^(`{3,}|~{3,})/;
 const DUE_RE = /📅\s*(\d{4}-\d{2}-\d{2})/u;
 const START_RE = /(?:⏳|🛫)\s*(\d{4}-\d{2}-\d{2})/u;
 const ANY_DATE_RE = /(?:📅|⏳|🛫)\s*\d{4}-\d{2}-\d{2}/gu;
@@ -17,10 +17,18 @@ export function isValidTaskLine(line: string): boolean {
   return TASK_LINE_RE.test(line);
 }
 
-function extractDate(text: string, regex: RegExp): string | null {
+export function extractDate(text: string, regex: RegExp): string | null {
   const match = regex.exec(text);
   if (!match?.[1]) return null;
   return isValidIsoDate(match[1]) ? match[1] : null;
+}
+
+export function extractDueDate(text: string): string | null {
+  return extractDate(text, DUE_RE);
+}
+
+export function extractStartDate(text: string): string | null {
+  return extractDate(text, START_RE);
 }
 
 export function simplifyMarkdown(text: string): string {
@@ -124,6 +132,7 @@ export function parseMarkdownTasks(
       parentId: parent?.id ?? null,
       children: [],
       depth: parent ? parent.depth + 1 : 0,
+      source: 'project',
     };
 
     if (parent) parent.children.push(id);

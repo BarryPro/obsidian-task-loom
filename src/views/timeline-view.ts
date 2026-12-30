@@ -8,6 +8,7 @@ import {
 } from '../dates.ts';
 import { t } from '../i18n.ts';
 import { isRequirement, taskMap, taskProgress } from '../parser.ts';
+import { projectDisplayName } from '../types.ts';
 import type { ProjectInfo, TaskNode } from '../types.ts';
 import { renderBacklog } from './backlog.ts';
 import {
@@ -154,7 +155,7 @@ export function renderTimelineView(host: HTMLElement, ctx: ViewRenderContext): v
     renderTimelineEmptyRow(table, days, byId, ctx, scheduledOutside);
   } else {
     for (const { project, tasks } of groups) {
-      renderGroupRow(table, project, tasks.length);
+      renderGroupRow(table, project, tasks.length, ctx.chinese);
       for (const task of tasks) {
         renderTimelineRow(table, task, days, byId, ctx);
       }
@@ -249,11 +250,15 @@ function renderGroupRow(
   table: HTMLElement,
   project: ProjectInfo,
   count: number,
+  chinese: boolean,
 ): void {
   const row = table.createDiv({ cls: 'pl-tl-group-row' });
   const sticky = row.createDiv({ cls: 'pl-tl-group-sticky' });
   createProjectDot(sticky, project.name);
-  sticky.createSpan({ cls: 'pl-tl-group-name', text: project.name });
+  sticky.createSpan({
+    cls: 'pl-tl-group-name',
+    text: projectDisplayName(project.name, chinese),
+  });
   sticky.createSpan({
     cls: 'pl-tl-group-count',
     text: t(`${count} 条`, `${count}`),

@@ -1,6 +1,7 @@
 import { App, Modal, Notice, setIcon } from 'obsidian';
 import { formatLongDate, isValidIsoDate } from './dates.ts';
 import { isChinese, t } from './i18n.ts';
+import { projectDisplayName } from './types.ts';
 import type { TaskNode } from './types.ts';
 
 export interface TaskPickerOptions {
@@ -107,7 +108,10 @@ export class TaskPickerModal extends Modal {
     for (const [project, tasks] of groups) {
       const group = list.createDiv({ cls: 'pl-picker-group' });
       const groupHead = group.createDiv({ cls: 'pl-picker-group-head' });
-      groupHead.createSpan({ cls: 'pl-picker-group-name', text: project });
+      groupHead.createSpan({
+        cls: 'pl-picker-group-name',
+        text: projectDisplayName(project, isChinese()),
+      });
       groupHead.createSpan({ cls: 'pl-picker-group-count', text: String(tasks.length) });
 
       for (const task of tasks) {

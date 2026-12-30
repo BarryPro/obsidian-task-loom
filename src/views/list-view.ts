@@ -5,6 +5,7 @@ import {
   taskMap,
   taskProgress,
 } from '../parser.ts';
+import { projectDisplayName } from '../types.ts';
 import type { ProjectInfo, TaskNode } from '../types.ts';
 import {
   ALL_PROJECTS,
@@ -18,6 +19,7 @@ import {
 } from './context.ts';
 import type { ViewRenderContext } from './context.ts';
 import {
+  groupDailyRequirementsByDate,
   groupRequirementsBySection,
   projectCollapseKey,
 } from './tree-model.ts';
@@ -86,6 +88,7 @@ function renderProjectGroup(
 ): void {
   const collapseKey = projectCollapseKey(project.name);
   const collapsed = ctx.collapsedIds.has(collapseKey);
+  const displayName = projectDisplayName(project.name, ctx.chinese);
   const section = host.createEl('section', {
     cls: `pl-project ${collapsed ? 'is-collapsed' : ''}`.trim(),
     attr: { 'data-project': project.name },
@@ -105,7 +108,7 @@ function renderProjectGroup(
   if (project.homeNotePath) {
     const nameButton = head.createEl('button', {
       cls: 'pl-project-name pl-project-link',
-      text: project.name,
+      text: displayName,
       attr: {
         type: 'button',
         title: t('预览项目笔记', 'Preview project note'),
@@ -116,7 +119,7 @@ function renderProjectGroup(
       ctx.actions.openProject(project, event);
     });
   } else {
-    head.createEl('h2', { cls: 'pl-project-name', text: project.name });
+    head.createEl('h2', { cls: 'pl-project-name', text: displayName });
   }
 
   let checklistDone = 0;
@@ -150,7 +153,9 @@ function renderProjectGroup(
 
   if (collapsed) return;
 
-  const sectionGroups = groupRequirementsBySection(requirements, project.name);
+  const sectionGroups = project.kind === 'daily'
+    ? groupDailyRequirementsByDate(requirements)
+    : groupRequirementsBySection(requirements, project.name);
   for (const group of sectionGroups) {
     if (!group.label) {
       const list = section.createDiv({ cls: 'pl-req-list' });
@@ -187,6 +192,18 @@ function renderSectionGroup(
     text: group.label,
     attr: { title: group.fullLabel || group.label },
   });
+  if (group.notePath) {
+    createIconButton(
+      head,
+      'file-text',
+      t('预览当天日报', 'Preview daily note'),
+      (event) => {
+        const first = group.tasks[0];
+        if (first) ctx.actions.openTask(first, event);
+      },
+      'pl-section-open',
+    );
+  }
   const openCount = group.tasks.filter((task) => !task.checked).length;
   head.createSpan({
     cls: 'pl-section-count',
@@ -236,9 +253,23 @@ function renderRequirementRow(
     ctx.actions.openTask(task, event);
   });
 
-  if ((task.noteTitle && task.noteTitle !== task.project) || progress.total > 0) {
+  const showNoteTitle = task.source !== 'daily'
+    && task.noteTitle
+    && task.noteTitle !== task.project;
+  if (task.source === 'daily' || showNoteTitle || progress.total > 0) {
     const meta = content.createDiv({ cls: 'pl-req-meta' });
-    if (task.noteTitle && task.noteTitle !== task.project) {
+    if (task.source === 'daily') {
+      const sourceLabel = task.dailyKind === 'thino'
+        ? `Thino ${task.memoTime ?? ''}`.trim()
+        : task.dailyKind === 'todo'
+          ? '#Todo'
+          : (task.sectionPath[task.sectionPath.length - 1] ?? t('日报', 'Daily'));
+      meta.createSpan({
+        cls: 'pl-meta-item pl-meta-source',
+        text: sourceLabel,
+        attr: task.memoText ? { title: task.memoText } : undefined,
+      });
+    } else if (showNoteTitle) {
       meta.createSpan({ cls: 'pl-meta-item', text: task.noteTitle });
     }
     if (progress.total > 0) {
