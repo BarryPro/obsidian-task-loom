@@ -85,13 +85,17 @@ export function monthStart(iso: string): string {
 export function isStaleCalendarMonth(
   calendarMonth: string,
   today: string,
-  tasks: { due: string | null }[],
+  tasks: { due: string | null; start?: string | null }[],
 ): boolean {
   if (!isValidIsoDate(calendarMonth) || !isValidIsoDate(today)) return false;
   const monthKey = calendarMonth.slice(0, 7);
   const todayKey = today.slice(0, 7);
   if (monthKey >= todayKey) return false;
-  return !tasks.some((task) => task.due?.slice(0, 7) === monthKey);
+  return !tasks.some((task) => {
+    if (!task.due) return false;
+    const start = task.start && task.start <= task.due ? task.start : task.due;
+    return start.slice(0, 7) <= monthKey && task.due.slice(0, 7) >= monthKey;
+  });
 }
 
 export function shiftMonth(monthIso: string, delta: number): string {
@@ -203,6 +207,12 @@ export function bucketDropDate(
 
 export function formatShortDate(iso: string): string {
   return iso.slice(5);
+}
+
+export function formatTaskSchedule(startIso: string, endIso: string): string {
+  return startIso === endIso
+    ? `📅 ${endIso}`
+    : `⏳ ${startIso} 📅 ${endIso}`;
 }
 
 export function formatLongDate(iso: string, chinese: boolean): string {

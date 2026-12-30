@@ -13,6 +13,7 @@ import { dailyNotePathFor, resolveDailyNotesConfig } from './daily-config.ts';
 import { normalizeDailyNotesRange } from './daily.ts';
 import {
   bucketDropDate,
+  formatShortDate,
   isValidIsoDate,
   normalizeThisWeekMode,
   todayIso,
@@ -203,6 +204,53 @@ export default class TaskLoomPlugin extends Plugin {
         ),
       );
       void this.store.rebuild();
+      return false;
+    }
+  }
+
+  async createScheduledRequirement(
+    project: ProjectInfo,
+    title: string,
+    start: string,
+    end: string,
+  ): Promise<boolean> {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      new Notice(t('请输入任务名称。', 'Enter a task title.'));
+      return false;
+    }
+    if (!isValidIsoDate(start) || !isValidIsoDate(end) || start > end) {
+      new Notice(t('起止日期无效。', 'Invalid date range.'));
+      return false;
+    }
+    if (!project.homeNotePath) {
+      new Notice(t('这个项目没有可写入的主页笔记。', 'This project has no home note to write to.'));
+      return false;
+    }
+    const file = this.app.vault.getAbstractFileByPath(project.homeNotePath);
+    if (!(file instanceof TFile)) {
+      new Notice(t('找不到项目主页。', 'Project note not found.'));
+      return false;
+    }
+    try {
+      await this.app.vault.process(file, (content) =>
+        insertProjectRequirement(content, cleanTitle, { start, end }));
+      await this.store.rebuild();
+      new Notice(
+        start === end
+          ? t(
+            `已创建「${cleanTitle}」：${formatShortDate(end)}`,
+            `Created "${cleanTitle}" for ${formatShortDate(end)}`,
+          )
+          : t(
+            `已创建「${cleanTitle}」：${formatShortDate(start)} → ${formatShortDate(end)}`,
+            `Created "${cleanTitle}" for ${formatShortDate(start)} → ${formatShortDate(end)}`,
+          ),
+      );
+      return true;
+    } catch (error) {
+      console.error('Task Loom: calendar task creation failed', error);
+      new Notice(t('创建任务失败，请检查文件权限后重试。', 'Could not create the task. Check file access and try again.'));
       return false;
     }
   }

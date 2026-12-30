@@ -83,6 +83,32 @@ test('preserves CRLF and ignores fenced examples when choosing a section', () =>
   assert.ok(next.indexOf('- [ ] 新增') > next.indexOf('## 当前行动'));
 });
 
+test('adds start and due markers when creating a scheduled project requirement', () => {
+  const content = [
+    '## 任务清单',
+    '',
+    '- [ ] 已有任务',
+    '',
+  ].join('\n');
+  const range = insertProjectRequirement(content, '规划两周迭代', {
+    start: '2026-12-29',
+    end: '2027-01-05',
+  });
+  assert.match(range, /- \[ \] 规划两周迭代 ⏳ 2026-12-29 📅 2027-01-05/);
+
+  const single = insertProjectRequirement(content, '单日任务', {
+    start: '2026-12-30',
+    end: '2026-12-30',
+  });
+  assert.match(single, /- \[ \] 单日任务 📅 2026-12-30/);
+
+  const reversed = insertProjectRequirement(content, '纠正顺序', {
+    start: '2027-01-05',
+    end: '2026-12-29',
+  });
+  assert.match(reversed, /- \[ \] 纠正顺序 ⏳ 2026-12-29 📅 2027-01-05/);
+});
+
 test('fills Obsidian date and time placeholders in a daily template', () => {
   const template = '# {{date:YYYY-MM-DD}}\n\n{{time}}\n{{date}}';
   assert.equal(

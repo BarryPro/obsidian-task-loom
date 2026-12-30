@@ -100,6 +100,10 @@ test('resets a restored calendar month only when it is in the past and empty', (
   const unscheduled = [{ due: null }, { due: '2026-12-30' }];
   assert.equal(isStaleCalendarMonth('2026-08-01', TODAY, unscheduled), true);
   assert.equal(isStaleCalendarMonth('2026-08-01', TODAY, [{ due: '2026-08-15' }]), false);
+  assert.equal(
+    isStaleCalendarMonth('2026-08-01', TODAY, [{ due: '2026-09-02', start: '2026-08-28' }]),
+    false,
+  );
   assert.equal(isStaleCalendarMonth('2026-12-01', TODAY, unscheduled), false);
   assert.equal(isStaleCalendarMonth('2027-01-01', TODAY, unscheduled), false);
   assert.equal(isStaleCalendarMonth('2026-08-01', TODAY, []), true);

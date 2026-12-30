@@ -1,6 +1,13 @@
 import { setIcon } from 'obsidian';
 import {
+  buildCalendarRangeLayout,
+  isMultiDayRangeTask,
+  taskCoversDay,
+  taskOverlapsMonth,
+} from '../calendar-range.ts';
+import {
   buildMonthGrid,
+  diffDays,
   formatLongDate,
   formatMonthLabel,
   formatShortDate,
@@ -67,16 +74,16 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     ? ctx.selectedDate
     : (ctx.today.slice(0, 7) === monthKey ? ctx.today : calendarMonth);
   const scheduledThisMonth = visible.filter(
-    (task) => task.due && task.due.slice(0, 7) === monthKey,
+    (task) => taskOverlapsMonth(task, monthKey),
   ).length;
   const selectedTasks = visible
-    .filter((task) => task.due === selectedDate)
+    .filter((task) => taskCoversDay(task, selectedDate))
     .sort(compareDayTasks);
   const selectedCollected = visible
     .filter(
       (task) => task.source === 'daily'
         && task.dailyDate === selectedDate
-        && task.due !== selectedDate,
+        && !taskCoversDay(task, selectedDate),
     )
     .sort(compareDayTasks);
   const selectedTotal = selectedTasks.length + selectedCollected.length;
@@ -107,6 +114,20 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     attr: { type: 'button' },
   });
   todayButton.addEventListener('click', () => ctx.setCalendarMonth(monthStart(ctx.today)));
+  const newButton = toolbar.createEl('button', {
+    cls: 'pl-ghost-btn pl-cal-new-btn',
+    text: t('新建', 'New'),
+    attr: {
+      type: 'button',
+      title: t(
+        '为选中日期新建任务；也可以直接在日历上拖选多天',
+        'Create a task for the selected day, or drag across days on the calendar',
+      ),
+    },
+  });
+  newButton.addEventListener('click', () => {
+    ctx.actions.openCreateTask(selectedDate, selectedDate);
+  });
   if (unscheduled.length > 0) {
     const addButton = toolbar.createEl('button', {
       cls: 'pl-ghost-btn pl-cal-add-btn',
@@ -134,6 +155,10 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     });
     showBacklogButton.addEventListener('click', () => ctx.toggleBacklog());
   }
+  toolbar.createSpan({
+    cls: 'pl-cal-drag-tip',
+    text: t('拖选日期新建任务', 'Drag days to create'),
+  });
   toolbar.createSpan({
     cls: 'pl-cal-summary',
     text: t(`${scheduledThisMonth} 条已排期`, `${scheduledThisMonth} scheduled`),
@@ -179,10 +204,30 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
 
   const grid = surface.createDiv({
     cls: 'pl-cal-grid',
-    attr: { role: 'grid', 'aria-label': formatMonthLabel(calendarMonth, ctx.chinese) },
+    attr: {
+      role: 'grid',
+      'aria-label': formatMonthLabel(calendarMonth, ctx.chinese),
+      title: t(
+        '按住鼠标拖过多天可快速新建跨天任务',
+        'Hold and drag across days to create a multi-day task',
+      ),
+    },
   });
   const cells = buildMonthGrid(calendarMonth, ctx.today);
-  for (const cell of cells) {
+  const gridStart = cells[0]?.iso ?? calendarMonth;
+  const rangeLayout = buildCalendarRangeLayout(visible, gridStart, 6);
+  const cellEls = new Map<string, HTMLElement>();
+  let suppressClick = false;
+  let dragAnchor: string | null = null;
+  let dragCurrent: string | null = null;
+  let dragPointerId: number | null = null;
+  let dragCrossedDay = false;
+  let dragHint: HTMLElement | null = null;
+
+  for (let index = 0; index < cells.length; index += 1) {
+    const cell = cells[index];
+    if (!cell) continue;
+    const week = Math.floor(index / 7);
     const classes = ['pl-cal-day'];
     if (!cell.inMonth) classes.push('is-outside');
     if (cell.isToday) classes.push('is-today');
@@ -197,6 +242,9 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
         tabindex: cell.iso === selectedDate ? '0' : '-1',
       },
     });
+    cellEls.set(cell.iso, day);
+    const lanes = rangeLayout.lanesByWeek[week] ?? 0;
+    if (lanes > 0) day.style.setProperty('--pl-cal-range-lanes', String(lanes));
 
     const dayHead = day.createDiv({ cls: 'pl-cal-day-head' });
     dayHead.createSpan({ cls: 'pl-cal-day-number', text: String(cell.day) });
@@ -209,7 +257,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     }
 
     const dayTasks = visible
-      .filter((task) => task.due === cell.iso)
+      .filter((task) => taskCoversDay(task, cell.iso) && !isMultiDayRangeTask(task))
       .sort(compareDayTasks);
     if (visible.some((task) => task.source === 'daily' && task.dailyDate === cell.iso)) {
       day.classList.add('is-has-daily');
@@ -226,6 +274,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     }
 
     day.addEventListener('click', (event) => {
+      if (suppressClick) return;
       if ((event.target as HTMLElement).closest('button')) return;
       ctx.selectDate(cell.iso);
     });
@@ -263,6 +312,145 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
       });
     }
   }
+
+  const rangeLayer = grid.createDiv({ cls: 'pl-cal-ranges' });
+  for (const segment of rangeLayout.segments) {
+    const task = segment.task;
+    if (!task.start || !task.due) continue;
+    const rangeTitle = `${task.displayText || t('（未命名需求）', '(Untitled requirement)')} · ${formatLongDate(task.start, ctx.chinese)} – ${formatLongDate(task.due, ctx.chinese)}`;
+    const classes = [
+      'pl-cal-range',
+      accentClass(task.project),
+    ];
+    if (task.checked) classes.push('is-done');
+    if (segment.continuesBefore) classes.push('is-continued-before');
+    if (segment.continuesAfter) classes.push('is-continued-after');
+    if (segment.colStart === 0) classes.push('is-week-start');
+    if (segment.colEnd === 6) classes.push('is-week-end');
+    const bar = rangeLayer.createEl('button', {
+      cls: classes.join(' '),
+      attr: {
+        type: 'button',
+        title: rangeTitle,
+        'aria-label': rangeTitle,
+        'data-task-id': task.id,
+      },
+    });
+    bar.style.gridRow = String(segment.week + 1);
+    bar.style.gridColumn = `${segment.colStart + 1} / ${segment.colEnd + 2}`;
+    bar.style.setProperty('--pl-lane', String(segment.lane));
+    bar.createSpan({
+      cls: 'pl-cal-range-label',
+      text: task.displayText || t('（未命名需求）', '(Untitled requirement)'),
+    });
+    bar.addEventListener('click', (event) => {
+      event.stopPropagation();
+      ctx.actions.openDatePicker(task);
+    });
+  }
+
+  const clearRangePreview = (): void => {
+    for (const el of cellEls.values()) {
+      el.classList.remove('is-range-preview', 'is-range-start', 'is-range-end');
+    }
+  };
+
+  const updateDragPreview = (): void => {
+    clearRangePreview();
+    if (!dragAnchor || !dragCurrent) return;
+    const start = dragAnchor <= dragCurrent ? dragAnchor : dragCurrent;
+    const end = dragAnchor <= dragCurrent ? dragCurrent : dragAnchor;
+    for (const [iso, el] of cellEls) {
+      if (iso < start || iso > end) continue;
+      el.classList.add('is-range-preview');
+      if (iso === start) el.classList.add('is-range-start');
+      if (iso === end) el.classList.add('is-range-end');
+    }
+    if (!dragHint) dragHint = surface.createDiv({ cls: 'pl-cal-drag-hint' });
+    const days = Math.abs(diffDays(start, end)) + 1;
+    dragHint.textContent = start === end
+      ? t(`${formatShortDate(start)} · 松开新建任务`, `${formatShortDate(start)} · release to create`)
+      : t(
+        `${formatShortDate(start)} → ${formatShortDate(end)} · ${days} 天`,
+        `${formatShortDate(start)} → ${formatShortDate(end)} · ${days} days`,
+      );
+  };
+
+  const cleanupDrag = (): void => {
+    clearRangePreview();
+    surface.classList.remove('is-range-selecting');
+    dragHint?.remove();
+    dragHint = null;
+    dragAnchor = null;
+    dragCurrent = null;
+    dragPointerId = null;
+    dragCrossedDay = false;
+  };
+
+  grid.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest('button, .pl-chip, .pl-cal-range')) return;
+    const cellEl = target.closest<HTMLElement>('.pl-cal-day');
+    const iso = cellEl?.dataset.date;
+    if (!iso) return;
+    dragAnchor = iso;
+    dragCurrent = iso;
+    dragPointerId = event.pointerId;
+    dragCrossedDay = false;
+    surface.classList.add('is-range-selecting');
+    try {
+      grid.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture is best-effort across embedded Obsidian views.
+    }
+    updateDragPreview();
+    event.preventDefault();
+  });
+
+  grid.addEventListener('pointermove', (event) => {
+    if (dragPointerId !== event.pointerId || !dragAnchor) return;
+    const target = grid.ownerDocument.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+    const cellEl = target?.closest<HTMLElement>('.pl-cal-day');
+    const iso = cellEl?.dataset.date;
+    if (!iso || iso === dragCurrent) return;
+    dragCurrent = iso;
+    if (iso !== dragAnchor) dragCrossedDay = true;
+    updateDragPreview();
+    event.preventDefault();
+  });
+
+  const finishDrag = (event: PointerEvent, cancelled: boolean): void => {
+    if (dragPointerId !== event.pointerId) return;
+    const anchor = dragAnchor;
+    const current = dragCurrent;
+    const crossed = dragCrossedDay || (anchor !== null && current !== null && anchor !== current);
+    try {
+      if (grid.hasPointerCapture(event.pointerId)) {
+        grid.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Ignore capture release errors on cancelled pointers.
+    }
+    cleanupDrag();
+    if (cancelled || !anchor) return;
+    suppressClick = true;
+    window.setTimeout(() => {
+      suppressClick = false;
+    }, 0);
+    if (crossed && current) {
+      const start = anchor <= current ? anchor : current;
+      const end = anchor <= current ? current : anchor;
+      ctx.actions.openCreateTask(start, end);
+    } else {
+      ctx.selectDate(anchor);
+    }
+    event.preventDefault();
+  };
+
+  grid.addEventListener('pointerup', (event) => finishDrag(event, false));
+  grid.addEventListener('pointercancel', (event) => finishDrag(event, true));
 
   scroll.scrollTop = ctx.calendarScrollTop;
   if (scroll.scrollHeight > scroll.clientHeight + 1) {

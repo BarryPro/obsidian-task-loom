@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.0 — 2026-12-31
+
+- Drag across days in the calendar to create a task for a range of dates. Releasing the mouse opens a quick-create modal with the start and end dates prefilled; edit the dates, pick a project, enter a title, and Task Loom writes `- [ ] Title ⏳ start 📅 end` (or `📅 date` for a single day) into the project home note.
+- The calendar toolbar now has a `New` button for creating a task on the selected day, including on phones and foldables where selecting dates is done by tapping. The modal also lets you adjust both dates, so multi-day tasks can still be created without a mouse.
+- Multi-day requirements now render as continuous range bars across the month grid instead of appearing only on their end date. Ranges that cross a week boundary are split per week, overlapping ranges are assigned to separate lanes, and the selected-day agenda lists every range that covers the chosen date.
+- Range bars adapt to compact phone/foldable layouts as thin spans, and clicking a bar opens its date picker. No horizontal overflow at 390px.
+
 ## 1.9.0 — 2026-12-31
 
 - The preview drawer editor now uses Obsidian's native Markdown editor in Live Preview mode instead of a plain source textarea. Headings, lists, checkboxes and links render while editing; clicking a line reveals its Markdown source.

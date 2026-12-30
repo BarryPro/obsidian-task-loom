@@ -1,4 +1,5 @@
 import { TASK_LINE_RE } from './parser.ts';
+import { formatTaskSchedule, isValidIsoDate } from './dates.ts';
 
 export interface ThinoMemoInput {
   time: string;
@@ -130,9 +131,28 @@ function insertAtSectionEnd(
   return lines.join(eol);
 }
 
-export function insertProjectRequirement(content: string, text: string): string {
+export interface ProjectRequirementSchedule {
+  start: string;
+  end: string;
+}
+
+export function insertProjectRequirement(
+  content: string,
+  text: string,
+  schedule?: ProjectRequirementSchedule,
+): string {
   const { first, rest } = splitCaptureText(text);
-  const block = [`- [ ] ${first}`.trimEnd()];
+  let markers = '';
+  if (
+    schedule
+    && isValidIsoDate(schedule.start)
+    && isValidIsoDate(schedule.end)
+  ) {
+    const start = schedule.start <= schedule.end ? schedule.start : schedule.end;
+    const end = schedule.start <= schedule.end ? schedule.end : schedule.start;
+    markers = formatTaskSchedule(start, end);
+  }
+  const block = [`- [ ] ${first}${markers ? ` ${markers}` : ''}`.trimEnd()];
   for (const line of rest) block.push(line.trim() ? `  ${line}` : '');
   const lines = content.split(/\r?\n/);
   const sections: { start: number; end: number; count: number }[] = [];

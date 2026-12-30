@@ -8,6 +8,7 @@ import {
   monthStart,
   todayIso,
 } from './dates.ts';
+import { CalendarCreateModal } from './calendar-create-modal.ts';
 import { DatePickerModal } from './date-modal.ts';
 import { isChinese, t } from './i18n.ts';
 import { isRequirement } from './parser.ts';
@@ -48,6 +49,7 @@ export class TaskLoomView extends ItemView {
   private calendarMonth = monthStart(todayIso());
   private selectedDate = todayIso();
   private calendarScrollTop = 0;
+  private lastCreatedProject: string | null = null;
   private checkRestoredCalendar = true;
   private timelineOffsetWeeks = 0;
   private timelineWeeks = 4;
@@ -437,6 +439,9 @@ export class TaskLoomView extends ItemView {
       moveToBucket: (task, bucket) => {
         void this.plugin.moveTaskToBucket(task, bucket);
       },
+      openCreateTask: (start, end) => {
+        this.openCalendarCreate(start, end);
+      },
     };
 
     return {
@@ -540,6 +545,48 @@ export class TaskLoomView extends ItemView {
             `Scheduled ${picked.length} requirements for ${formatShortDate(targetDate)}.`,
           ),
         );
+        return true;
+      },
+    }).open();
+  }
+
+  private openCalendarCreate(startIso: string, endIso: string): void {
+    const start = isValidIsoDate(startIso) ? startIso : todayIso();
+    const end = isValidIsoDate(endIso) ? endIso : start;
+    const projects = this.plugin.store.getProjects()
+      .filter((project) => project.kind !== 'daily' && Boolean(project.homeNotePath));
+    if (projects.length === 0) {
+      new Notice(t(
+        '没有可写入的项目主页。请先在项目文件夹中创建同名主页笔记。',
+        'No project home note is available. Create a same-name home note in a project folder first.',
+      ));
+      return;
+    }
+    const preferred = this.projectFilter !== ALL_PROJECTS
+      ? this.projectFilter
+      : this.lastCreatedProject;
+    const defaultProject = projects.find((project) => project.name === preferred)
+      ?? projects[0]
+      ?? null;
+    new CalendarCreateModal(this.app, {
+      start,
+      end,
+      projects,
+      defaultProject,
+      onSubmit: async ({ project, title, start: rangeStart, end: rangeEnd }) => {
+        const ok = await this.plugin.createScheduledRequirement(
+          project,
+          title,
+          rangeStart,
+          rangeEnd,
+        );
+        if (!ok) return false;
+        this.lastCreatedProject = project.name;
+        this.calendarMonth = monthStart(rangeStart);
+        this.selectedDate = rangeStart;
+        this.calendarScrollTop = 0;
+        this.persist();
+        this.render();
         return true;
       },
     }).open();

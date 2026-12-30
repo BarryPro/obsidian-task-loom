@@ -24,6 +24,7 @@ export interface ViewActions {
   openProject(project: ProjectInfo, event?: MouseEvent): void;
   setDue(task: TaskNode, iso: string): void;
   moveToBucket(task: TaskNode, bucket: BoardBucket): void;
+  openCreateTask(start: string, end: string): void;
 }
 
 export interface ViewRenderContext {
