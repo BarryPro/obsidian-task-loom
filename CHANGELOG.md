@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.2 — 2026-12-31
+
+- Restyle the calendar inline multi-day task bar so the whole bar reads as the input: it uses the same soft accent fill, flat 4px corners and no border or shadow as task range bars. The text field is transparent with no separate focus ring; focusing the bar adds only a subtle inner outline, and the destination label and action icons are lighter and flatter.
+
 ## 1.12.1 — 2026-12-31
 
 - Added screenshots of the hierarchy list, requirement board, calendar, timeline, preview drawer and mobile board to the README (`assets/screenshots/`). All screenshots were captured from a synthetic demo vault and contain no real notes or personal data.
