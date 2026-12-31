@@ -1746,6 +1746,117 @@
   pointer-events: none;
 }
 
+.pl-root .pl-cal-range.pl-cal-range-inline {
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  align-self: start;
+  height: auto;
+  min-height: 26px;
+  padding: 2px 4px 2px 6px;
+  overflow: hidden;
+  container-type: inline-size;
+  border: 1px solid var(--interactive-accent);
+  border-radius: 6px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: default;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+
+.pl-root .pl-cal-range.pl-cal-range-inline.is-continuation {
+  min-height: var(--pl-range-h);
+  height: var(--pl-range-h);
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--interactive-accent) 20%, var(--background-primary));
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.pl-cal-inline-input {
+  flex: 1 1 50px;
+  min-width: 24px;
+  height: 20px;
+  margin: 0;
+  padding: 0 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 20px;
+  outline: none;
+  box-shadow: none;
+}
+
+.pl-cal-inline-input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.pl-cal-inline-input::placeholder {
+  color: var(--text-faint);
+}
+
+.pl-cal-inline-scope {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
+  color: var(--interactive-accent);
+  font-size: 9px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.is-narrow-pane .pl-cal-inline-scope {
+  display: none;
+}
+
+@container (max-width: 300px) {
+  .pl-cal-inline-scope {
+    display: none;
+  }
+}
+
+.pl-root .pl-cal-range.pl-cal-range-inline button.pl-cal-inline-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.pl-root .pl-cal-range.pl-cal-range-inline button.pl-cal-inline-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.pl-root .pl-cal-range.pl-cal-range-inline button.pl-cal-inline-btn.is-primary {
+  color: var(--interactive-accent);
+}
+
+.pl-root .pl-cal-range.pl-cal-range-inline button.pl-cal-inline-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
 .pl-cal-drag-hint {
   position: absolute;
   top: 32px;

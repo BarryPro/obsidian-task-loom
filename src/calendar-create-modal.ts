@@ -23,6 +23,7 @@ export interface CalendarCreatePayload {
 export interface CalendarCreateOptions {
   start: string;
   end: string;
+  initialTitle?: string;
   projects: ProjectInfo[];
   defaultProject: ProjectInfo | null;
   dailyFolder: string;
@@ -85,6 +86,7 @@ export class CalendarCreateModal extends Modal {
         autocomplete: 'off',
       },
     });
+    titleInput.value = this.options.initialTitle ?? '';
 
     const destinationField = contentEl.createDiv({ cls: 'pl-capture-field' });
     destinationField.createEl('label', {
@@ -305,7 +307,12 @@ export class CalendarCreateModal extends Modal {
 
     const touchDevice = typeof window.matchMedia === 'function'
       && window.matchMedia('(hover: none), (pointer: coarse)').matches;
-    if (!touchDevice) window.setTimeout(() => titleInput.focus(), 0);
+    if (!touchDevice) {
+      window.setTimeout(() => {
+        titleInput.focus();
+        if (titleInput.value) titleInput.select();
+      }, 0);
+    }
   }
 
   onClose(): void {

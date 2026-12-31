@@ -14,6 +14,12 @@ import { attachTouchLongPressDrag } from './touch-drag.ts';
 export const ALL_PROJECTS = '__all__';
 export const TASK_MIME = 'application/x-task-loom-task';
 
+export interface InlineCreateDraft {
+  start: string;
+  end: string;
+  title: string;
+}
+
 export interface ViewActions {
   toggleTask(task: TaskNode): void;
   openDatePicker(task: TaskNode): void;
@@ -46,7 +52,13 @@ export interface ViewRenderContext {
   calendarScrollTop: number;
   timelineOffsetWeeks: number;
   timelineWeeks: number;
+  inlineCreate: InlineCreateDraft | null;
   actions: ViewActions;
+  startInlineCreate(start: string, end: string): void;
+  cancelInlineCreate(): void;
+  updateInlineCreateTitle(title: string): void;
+  submitInlineCreate(start: string, end: string, title: string): void;
+  editInlineCreate(start: string, end: string, title: string): void;
   toggleCollapsed(id: string): void;
   toggleBacklog(): void;
   setCalendarMonth(monthIso: string): void;

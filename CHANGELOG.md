@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0 — 2026-12-31
+
+- Dragging across days in the calendar now opens an inline task-name input directly inside the selected range instead of jumping to a modal. Type the title and press `Enter` (or the check button) to create it in the start-date daily note; press `Esc` (or the cancel button) to discard the draft.
+- The inline bar shows the default destination (`日常计划` / `Daily`) so the no-project default stays visible while typing. A pencil button opens the full create modal prefilled with the typed title, the selected date range, and the Daily destination, where you can switch to a project or adjust dates.
+- The inline bar adapts to short ranges: the destination badge hides on narrow bars (foldables and small calendars) while the input, create, edit and cancel controls stay visible. The toolbar "New" button on phones still opens the full modal.
+
 ## 1.11.0 — 2026-12-31
 
 - Calendar-created tasks no longer require a project. The create modal now defaults to "Daily plan", which writes the task to the start-date daily note's `### Logseq & #Todo` section (creating the note from the daily template or skeleton if needed). Linking a project is an explicit second option, and the project picker only appears when it is selected.

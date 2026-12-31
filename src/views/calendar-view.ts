@@ -349,6 +349,147 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     });
   }
 
+  const inlineEls: HTMLElement[] = [];
+  const renderInlineCreate = (): void => {
+    const draft = ctx.inlineCreate;
+    if (!draft) return;
+    const startIndex = cells.findIndex((cell) => cell.iso === draft.start);
+    const endIndex = cells.findIndex((cell) => cell.iso === draft.end);
+    if (startIndex < 0 || endIndex < startIndex) return;
+    for (const [iso, el] of cellEls) {
+      if (iso < draft.start || iso > draft.end) continue;
+      el.classList.add('is-range-preview');
+      if (iso === draft.start) el.classList.add('is-range-start');
+      if (iso === draft.end) el.classList.add('is-range-end');
+    }
+    const startWeek = Math.floor(startIndex / 7);
+    const endWeek = Math.floor(endIndex / 7);
+    let inputEl: HTMLInputElement | null = null;
+    const submit = (): void => {
+      if (!inputEl) return;
+      ctx.submitInlineCreate(draft.start, draft.end, inputEl.value);
+    };
+    for (let week = startWeek; week <= endWeek; week += 1) {
+      const lanes = rangeLayout.lanesByWeek[week] ?? 0;
+      const colStart = week === startWeek ? startIndex % 7 : 0;
+      const colEnd = week === endWeek ? endIndex % 7 : 6;
+      const isFirst = week === startWeek;
+      const rangeLabel = `${formatShortDate(draft.start)} → ${formatShortDate(draft.end)}`;
+      const bar = rangeLayer.createDiv({
+        cls: isFirst
+          ? 'pl-cal-range pl-cal-range-inline'
+          : 'pl-cal-range pl-cal-range-inline is-continuation',
+        attr: {
+          title: isFirst
+            ? t(
+              `日常计划 · 不关联项目 · ${rangeLabel}`,
+              `Daily plan · no project · ${rangeLabel}`,
+            )
+            : '',
+        },
+      });
+      bar.style.gridRow = String(week + 1);
+      bar.style.gridColumn = `${colStart + 1} / ${colEnd + 2}`;
+      bar.style.setProperty('--pl-lane', String(lanes));
+      inlineEls.push(bar);
+      for (const [iso, el] of cellEls) {
+        if (iso < draft.start || iso > draft.end) continue;
+        const index = cells.findIndex((cell) => cell.iso === iso);
+        if (Math.floor(index / 7) === week) {
+          el.style.setProperty('--pl-cal-range-lanes', String(lanes + 1));
+        }
+      }
+      if (!isFirst) continue;
+
+      const input = bar.createEl('input', {
+        cls: 'pl-cal-inline-input',
+        attr: {
+          type: 'text',
+          placeholder: t('任务名…', 'Task name…'),
+          'aria-label': t('任务名称', 'Task title'),
+          autocomplete: 'off',
+          spellcheck: 'false',
+        },
+      });
+      input.value = draft.title;
+      inputEl = input;
+      input.addEventListener('input', () => ctx.updateInlineCreateTitle(input.value));
+      input.addEventListener('keydown', (event) => {
+        if (event.isComposing) return;
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          submit();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          ctx.cancelInlineCreate();
+        }
+      });
+
+      const scope = bar.createSpan({
+        cls: 'pl-cal-inline-scope',
+        text: t('日常计划', 'Daily'),
+      });
+      scope.setAttr(
+        'title',
+        t('默认不关联项目，写入开始日期的日报', 'No project; saved to the start date daily note'),
+      );
+
+      const submitButton = bar.createEl('button', {
+        cls: 'pl-cal-inline-btn is-primary',
+        attr: {
+          type: 'button',
+          title: t('创建任务（Enter）', 'Create task (Enter)'),
+          'aria-label': t('创建任务', 'Create task'),
+        },
+      });
+      setIcon(submitButton, 'check');
+      submitButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        submit();
+      });
+
+      const editButton = bar.createEl('button', {
+        cls: 'pl-cal-inline-btn',
+        attr: {
+          type: 'button',
+          title: t('编辑日期或关联项目', 'Edit dates or link a project'),
+          'aria-label': t('编辑日期或关联项目', 'Edit dates or link a project'),
+        },
+      });
+      setIcon(editButton, 'pencil');
+      editButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        ctx.editInlineCreate(draft.start, draft.end, input.value);
+      });
+
+      const cancelButton = bar.createEl('button', {
+        cls: 'pl-cal-inline-btn',
+        attr: {
+          type: 'button',
+          title: t('取消（Esc）', 'Cancel (Esc)'),
+          'aria-label': t('取消', 'Cancel'),
+        },
+      });
+      setIcon(cancelButton, 'x');
+      cancelButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        ctx.cancelInlineCreate();
+      });
+
+      window.setTimeout(() => {
+        if (!input.isConnected) return;
+        input.focus();
+        const cursor = input.value.length;
+        try {
+          input.setSelectionRange(cursor, cursor);
+        } catch {
+          // Ignore selection errors in embedded views.
+        }
+      }, 0);
+    }
+  };
+  renderInlineCreate();
+
   const draftEls: HTMLElement[] = [];
   const clearRangePreview = (): void => {
     for (const el of cellEls.values()) {
@@ -430,6 +571,10 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     const cellEl = target.closest<HTMLElement>('.pl-cal-day');
     const iso = cellEl?.dataset.date;
     if (!iso) return;
+    while (inlineEls.length > 0) inlineEls.pop()?.remove();
+    for (const el of cellEls.values()) {
+      el.classList.remove('is-range-preview', 'is-range-start', 'is-range-end');
+    }
     dragAnchor = iso;
     dragCurrent = iso;
     dragPointerId = event.pointerId;
@@ -477,7 +622,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     if (crossed && current) {
       const start = anchor <= current ? anchor : current;
       const end = anchor <= current ? current : anchor;
-      ctx.actions.openCreateTask(start, end);
+      ctx.startInlineCreate(start, end);
     } else {
       ctx.selectDate(anchor);
     }

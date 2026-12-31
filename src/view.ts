@@ -25,7 +25,7 @@ import {
   canUseNativeDrag,
   createIconButton,
 } from './views/context.ts';
-import type { ViewActions, ViewRenderContext } from './views/context.ts';
+import type { InlineCreateDraft, ViewActions, ViewRenderContext } from './views/context.ts';
 import { renderListView } from './views/list-view.ts';
 import { timelineWeeksForWidth } from './views/timeline-model.ts';
 import { renderTimelineView } from './views/timeline-view.ts';
@@ -50,6 +50,7 @@ export class TaskLoomView extends ItemView {
   private calendarMonth = monthStart(todayIso());
   private selectedDate = todayIso();
   private calendarScrollTop = 0;
+  private inlineDraft: InlineCreateDraft | null = null;
   private lastCreatedProject: string | null = null;
   private checkRestoredCalendar = true;
   private timelineOffsetWeeks = 0;
@@ -201,6 +202,9 @@ export class TaskLoomView extends ItemView {
 
   private render(): void {
     const host = this.viewEl ?? this.contentEl;
+    if (this.viewMode !== 'calendar' && this.inlineDraft) {
+      this.inlineDraft = null;
+    }
     host.empty();
     this.previewDrawer?.mount();
     this.contentEl.addClass('task-loom-view');
@@ -464,7 +468,32 @@ export class TaskLoomView extends ItemView {
       calendarScrollTop: this.calendarScrollTop,
       timelineOffsetWeeks: this.timelineOffsetWeeks,
       timelineWeeks: this.timelineWeeks,
+      inlineCreate: this.inlineDraft,
       actions,
+      startInlineCreate: (start, end) => {
+        if (!isValidIsoDate(start) || !isValidIsoDate(end)) return;
+        const rangeStart = start <= end ? start : end;
+        const rangeEnd = start <= end ? end : start;
+        this.inlineDraft = { start: rangeStart, end: rangeEnd, title: '' };
+        this.render();
+      },
+      cancelInlineCreate: () => {
+        if (!this.inlineDraft) return;
+        this.inlineDraft = null;
+        this.render();
+      },
+      updateInlineCreateTitle: (title) => {
+        if (!this.inlineDraft) return;
+        this.inlineDraft.title = title;
+      },
+      submitInlineCreate: (start, end, title) => {
+        this.submitInlineCreate(start, end, title);
+      },
+      editInlineCreate: (start, end, title) => {
+        this.inlineDraft = null;
+        this.render();
+        this.openCalendarCreate(start, end, title);
+      },
       toggleCollapsed: (id) => {
         if (this.collapsedIds.has(id)) this.collapsedIds.delete(id);
         else this.collapsedIds.add(id);
@@ -479,6 +508,7 @@ export class TaskLoomView extends ItemView {
         const nextMonth = monthStart(monthIso);
         const today = todayIso();
         this.calendarMonth = nextMonth;
+        this.inlineDraft = null;
         this.calendarScrollTop = 0;
         this.selectedDate = today.startsWith(nextMonth.slice(0, 7)) ? today : nextMonth;
         this.persist();
@@ -492,6 +522,7 @@ export class TaskLoomView extends ItemView {
           this.calendarScrollTop = 0;
         }
         this.selectedDate = iso;
+        this.inlineDraft = null;
         this.persist();
         this.render();
       },
@@ -551,9 +582,39 @@ export class TaskLoomView extends ItemView {
     }).open();
   }
 
-  private openCalendarCreate(startIso: string, endIso: string): void {
+  private submitInlineCreate(startIso: string, endIso: string, rawTitle: string): void {
+    const title = rawTitle.trim();
+    if (!title) {
+      new Notice(t('请输入任务名称。', 'Enter a task title.'));
+      return;
+    }
     const start = isValidIsoDate(startIso) ? startIso : todayIso();
     const end = isValidIsoDate(endIso) ? endIso : start;
+    const previous = this.inlineDraft;
+    this.inlineDraft = null;
+    this.render();
+    void (async () => {
+      const ok = await this.plugin.createScheduledTask({ kind: 'daily' }, title, start, end);
+      if (!ok) {
+        this.inlineDraft = previous ?? { start, end, title };
+        this.render();
+        return;
+      }
+      this.calendarMonth = monthStart(start);
+      this.selectedDate = start;
+      this.calendarScrollTop = 0;
+      this.persist();
+      this.render();
+    })();
+  }
+
+  private openCalendarCreate(startIso: string, endIso: string, initialTitle = ''): void {
+    const start = isValidIsoDate(startIso) ? startIso : todayIso();
+    const end = isValidIsoDate(endIso) ? endIso : start;
+    if (this.inlineDraft) {
+      this.inlineDraft = null;
+      this.render();
+    }
     const projects = this.plugin.store.getProjects()
       .filter((project) => project.kind !== 'daily' && Boolean(project.homeNotePath));
     const preferred = this.projectFilter !== ALL_PROJECTS
@@ -565,6 +626,7 @@ export class TaskLoomView extends ItemView {
     new CalendarCreateModal(this.app, {
       start,
       end,
+      initialTitle,
       projects,
       defaultProject,
       dailyFolder: resolveDailyNotesConfig(this.app, this.plugin.settings).folder,
