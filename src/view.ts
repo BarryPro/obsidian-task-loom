@@ -263,6 +263,15 @@ export class TaskLoomView extends ItemView {
     this.renderCompletedToggle(controls);
     createIconButton(
       controls,
+      'clock',
+      t('打开日计划', 'Open day plan'),
+      () => {
+        void this.plugin.activateDayPlan();
+      },
+      'pl-dayplan-btn',
+    );
+    createIconButton(
+      controls,
       'plus',
       t('快速收集到日报 / Thino', 'Quick capture to daily / Thino'),
       () => this.plugin.openQuickCapture(),
@@ -720,6 +729,27 @@ export class TaskLoomView extends ItemView {
         .setIcon('calendar')
         .onClick(() => this.openDatePicker(task));
     });
+    menu.addItem((item) => {
+      item
+        .setTitle(t('安排时间…', 'Schedule time…'))
+        .setIcon('clock')
+        .onClick(() => {
+          this.plugin.openTaskTimeModal(
+            task,
+            this.viewMode === 'calendar' ? this.selectedDate : undefined,
+          );
+        });
+    });
+    if (task.timeStart) {
+      menu.addItem((item) => {
+        item
+          .setTitle(t('清除时间', 'Clear time'))
+          .setIcon('x')
+          .onClick(() => {
+            void this.plugin.setTaskTime(task, null, null);
+          });
+      });
+    }
     if (task.due) {
       menu.addItem((item) => {
         item

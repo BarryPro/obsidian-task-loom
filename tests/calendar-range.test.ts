@@ -18,6 +18,8 @@ function makeTask(partial: Partial<TaskNode> & Pick<TaskNode, 'id' | 'start' | '
     checked: false,
     text: 'task',
     displayText: 'task',
+    timeStart: null,
+    timeEnd: null,
     project: 'Project',
     projectPath: 'p/Project',
     noteTitle: 'Project',

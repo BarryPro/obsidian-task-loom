@@ -12,6 +12,10 @@ import { normalizeDailyNotesRange } from './daily.ts';
 import { normalizeThisWeekMode } from './dates.ts';
 import { isChinese, t } from './i18n.ts';
 import { normalizeOpenFileMode } from './open-mode.ts';
+import {
+  normalizeDayPlanDefaultMinutes,
+  normalizeDayPlanHours,
+} from './time.ts';
 import type TaskLoomPlugin from './main.ts';
 
 const BOARD_LABEL_KEY_PREFIX = 'boardLabel:';
@@ -146,6 +150,79 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
+        heading: t('日计划（侧边栏）', 'Day plan (sidebar)'),
+        items: [
+          {
+            name: t('时间轴开始小时', 'Timeline start hour'),
+            desc: t(
+              '日计划默认从这个小时开始显示（0 = 00:00，23 = 23:00）。早于该时间或晚于结束小时的任务会自动扩展时间轴，不会被隐藏。',
+              'The day plan starts at this hour by default (0 = 00:00, 23 = 23:00). Tasks earlier or later than the range expand the timeline automatically.',
+            ),
+            control: {
+              type: 'number',
+              key: 'dayPlanStartHour',
+              min: 0,
+              max: 23,
+              step: 1,
+              placeholder: '0',
+            },
+          },
+          {
+            name: t('时间轴结束小时', 'Timeline end hour'),
+            desc: t(
+              '日计划默认显示到这个小时（1 = 01:00，24 = 24:00），必须晚于开始小时。',
+              'The day plan ends at this hour by default (1 = 01:00, 24 = 24:00) and must be later than the start hour.',
+            ),
+            control: {
+              type: 'number',
+              key: 'dayPlanEndHour',
+              min: 1,
+              max: 24,
+              step: 1,
+              placeholder: '24',
+            },
+          },
+          {
+            name: t('默认任务时长', 'Default task duration'),
+            desc: t(
+              '只写了开始时间（如 09:00）的任务，以及拖入时间轴、点击时段新建的任务，都按这个时长显示结束时间。',
+              'Tasks with only a start time (such as 09:00), tasks dropped on the timeline, and new tasks created from a time slot use this duration.',
+            ),
+            control: {
+              type: 'dropdown',
+              key: 'dayPlanDefaultMinutes',
+              options: {
+                '15': t('15 分钟', '15 minutes'),
+                '30': t('30 分钟（默认）', '30 minutes (default)'),
+                '45': t('45 分钟', '45 minutes'),
+                '60': t('1 小时', '1 hour'),
+                '90': t('1.5 小时', '1.5 hours'),
+                '120': t('2 小时', '2 hours'),
+              },
+            },
+          },
+          {
+            name: t('日计划时间写法', 'Day plan time syntax'),
+            desc: t(
+              '在任务文字开头写 HH:MM 或 HH:MM–HH:MM（支持 -、–、—、~），即可显示在一天的小时时间轴上；点击空白时段会按该小时新建日报任务。',
+              'Start a task text with HH:MM or HH:MM–HH:MM (supports -, –, —, ~) to place it on the hourly timeline. Clicking an empty slot creates a task in that day’s daily note.',
+            ),
+            render: (setting) => {
+              setting.setClass('pl-setting-help');
+              setting.descEl.createEl('pre', {
+                cls: 'pl-syntax-example',
+                text: [
+                  '### Logseq & #Todo',
+                  '- [ ] 09:00–10:00 需求评审',
+                  '- [ ] 14:30 写周报',
+                ].join('\n'),
+              });
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
         heading: t('打开笔记', 'Opening notes'),
         items: [
           {
@@ -273,8 +350,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
           {
             name: t('恢复默认设置', 'Restore defaults'),
             desc: t(
-              '恢复默认目录、排除列表、扫描模式、日报与 Thino、触屏交互、本周分界与看板列名。不会修改任何笔记。',
-              'Restore the default folders, exclusions, scope, daily/Thino options, touch interaction, week boundary, and board labels. Notes are untouched.',
+              '恢复默认目录、排除列表、扫描模式、日报与 Thino、日计划时间轴、触屏交互、本周分界与看板列名。不会修改任何笔记。',
+              'Restore the default folders, exclusions, scope, daily/Thino options, day plan timeline, touch interaction, week boundary, and board labels. Notes are untouched.',
             ),
             render: (setting) => {
               setting.addButton((button) => {
@@ -316,6 +393,12 @@ export class TaskLoomSettingTab extends PluginSettingTab {
         return this.plugin.settings.dailyNotesThino;
       case 'dailyNotesLogseq':
         return this.plugin.settings.dailyNotesLogseq;
+      case 'dayPlanStartHour':
+        return this.plugin.settings.dayPlanStartHour;
+      case 'dayPlanEndHour':
+        return this.plugin.settings.dayPlanEndHour;
+      case 'dayPlanDefaultMinutes':
+        return String(this.plugin.settings.dayPlanDefaultMinutes);
       default:
         if (key.startsWith(BOARD_LABEL_KEY_PREFIX)) {
           const bucket = key.slice(BOARD_LABEL_KEY_PREFIX.length);
@@ -383,6 +466,27 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       case 'dailyNotesLogseq':
         await this.plugin.updateSettings({
           dailyNotesLogseq: value !== false,
+        });
+        break;
+      case 'dayPlanStartHour': {
+        const hours = normalizeDayPlanHours(value, this.plugin.settings.dayPlanEndHour);
+        await this.plugin.updateSettings({
+          dayPlanStartHour: hours.startHour,
+          dayPlanEndHour: hours.endHour,
+        });
+        break;
+      }
+      case 'dayPlanEndHour': {
+        const hours = normalizeDayPlanHours(this.plugin.settings.dayPlanStartHour, value);
+        await this.plugin.updateSettings({
+          dayPlanStartHour: hours.startHour,
+          dayPlanEndHour: hours.endHour,
+        });
+        break;
+      }
+      case 'dayPlanDefaultMinutes':
+        await this.plugin.updateSettings({
+          dayPlanDefaultMinutes: normalizeDayPlanDefaultMinutes(value),
         });
         break;
       default:

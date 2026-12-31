@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildDayPlan,
+  collectDayTasks,
+  countDayPlanStats,
+  defaultTimeRange,
+  isSingleDayProjectTask,
+  moveTimeTarget,
+  placeTimeTarget,
+  resizeTimeTarget,
+  sortUntimedDayTasks,
+} from '../src/day-plan.ts';
+import type { TaskNode } from '../src/types.ts';
+
+function makeTask(
+  partial: Partial<TaskNode> & Pick<TaskNode, 'id'>,
+): TaskNode {
+  return {
+    filePath: 'daily/2026-12-31.md',
+    line: 1,
+    rawLine: '- [ ] task',
+    indent: 0,
+    status: ' ',
+    checked: false,
+    text: 'task',
+    displayText: 'task',
+    due: null,
+    start: null,
+    timeStart: null,
+    timeEnd: null,
+    project: '__daily__',
+    projectPath: 'daily',
+    noteTitle: '2026-12-31',
+    section: '',
+    sectionPath: [],
+    parentId: null,
+    children: [],
+    depth: 0,
+    source: 'daily',
+    dailyKind: 'todo',
+    dailyDate: '2026-12-31',
+    ...partial,
+  };
+}
+
+test('collects the day note tasks plus single-day project tasks', () => {
+  const tasks = [
+    makeTask({ id: 'daily-top', line: 1 }),
+    makeTask({ id: 'daily-child', line: 2, parentId: 'daily-top' }),
+    makeTask({ id: 'daily-timed-child', line: 3, parentId: 'daily-top', timeStart: '09:00' }),
+    makeTask({ id: 'other-day', line: 4, dailyDate: '2026-12-30' }),
+    makeTask({
+      id: 'project-due',
+      line: 5,
+      source: 'project',
+      project: '项目甲',
+      dailyDate: undefined,
+      due: '2026-12-31',
+    }),
+    makeTask({
+      id: 'project-start-only',
+      line: 6,
+      source: 'project',
+      project: '项目甲',
+      dailyDate: undefined,
+      start: '2026-12-31',
+    }),
+    makeTask({
+      id: 'project-range',
+      line: 7,
+      source: 'project',
+      project: '项目甲',
+      dailyDate: undefined,
+      start: '2026-12-30',
+      due: '2026-12-31',
+    }),
+    makeTask({
+      id: 'project-other-day',
+      line: 8,
+      source: 'project',
+      project: '项目甲',
+      dailyDate: undefined,
+      due: '2027-01-01',
+    }),
+    makeTask({
+      id: 'project-child',
+      line: 9,
+      source: 'project',
+      project: '项目甲',
+      dailyDate: undefined,
+      due: '2026-12-31',
+      parentId: 'project-due',
+    }),
+  ];
+  const ids = collectDayTasks(tasks, '2026-12-31').map((task) => task.id);
+  assert.deepEqual(ids, [
+    'daily-top',
+    'daily-timed-child',
+    'project-due',
+    'project-start-only',
+  ]);
+  assert.equal(isSingleDayProjectTask(tasks[4]!, '2026-12-31'), true);
+  assert.equal(isSingleDayProjectTask(tasks[6]!, '2026-12-31'), false);
+});
+
+test('lays out overlapping blocks in lanes and reuses freed lanes', () => {
+  const tasks = [
+    makeTask({ id: 'a', timeStart: '09:00', timeEnd: '10:00' }),
+    makeTask({ id: 'b', timeStart: '09:30', timeEnd: '10:30' }),
+    makeTask({ id: 'c', timeStart: '10:00', timeEnd: '11:00' }),
+    makeTask({ id: 'd', timeStart: '11:00', timeEnd: '12:00' }),
+  ];
+  const layout = buildDayPlan(tasks, '2026-12-31', 0, 24, 30);
+  const byId = new Map(layout.blocks.map((block) => [block.task.id, block]));
+  assert.equal(byId.get('a')?.lane, 0);
+  assert.equal(byId.get('b')?.lane, 1);
+  assert.equal(byId.get('c')?.lane, 0);
+  assert.equal(byId.get('a')?.lanes, 2);
+  assert.equal(byId.get('b')?.lanes, 2);
+  assert.equal(byId.get('c')?.lanes, 2);
+  assert.equal(byId.get('d')?.lane, 0);
+  assert.equal(byId.get('d')?.lanes, 1);
+  assert.equal(layout.blocks.length, 4);
+});
+
+test('uses default duration and expands the window for early or late tasks', () => {
+  const tasks = [
+    makeTask({ id: 'early', timeStart: '07:30' }),
+    makeTask({ id: 'late', timeStart: '19:15', timeEnd: '19:45' }),
+    makeTask({ id: 'untimed' }),
+  ];
+  const layout = buildDayPlan(tasks, '2026-12-31', 9, 18, 45);
+  assert.equal(layout.windowStartMin, 7 * 60);
+  assert.equal(layout.windowEndMin, 20 * 60);
+  const early = layout.blocks.find((block) => block.task.id === 'early');
+  assert.equal(early?.endMin, 8 * 60 + 15);
+  assert.equal(layout.blocks.find((block) => block.task.id === 'late')?.endMin, 19 * 60 + 45);
+  assert.deepEqual(layout.untimed.map((task) => task.id), ['untimed']);
+  assert.deepEqual(countDayPlanStats(layout), { timed: 2, untimed: 1, done: 0 });
+});
+
+test('sorts untimed tasks with open daily tasks first', () => {
+  const sorted = sortUntimedDayTasks([
+    makeTask({ id: 'project', source: 'project', project: '甲', dailyDate: undefined, line: 1 }),
+    makeTask({ id: 'daily-done', checked: true, line: 2 }),
+    makeTask({ id: 'daily-open', line: 3 }),
+    makeTask({ id: 'daily-open-2', line: 4 }),
+  ]);
+  assert.deepEqual(sorted.map((task) => task.id), [
+    'daily-open',
+    'daily-open-2',
+    'project',
+    'daily-done',
+  ]);
+});
+
+test('snaps move, resize and placement targets to 15-minute slots', () => {
+  assert.deepEqual(moveTimeTarget(9 * 60, 10 * 60, 30), {
+    start: '09:30',
+    end: '10:30',
+  });
+  assert.deepEqual(moveTimeTarget(9 * 60, 10 * 60, -600), {
+    start: '00:00',
+    end: '01:00',
+  });
+  assert.deepEqual(resizeTimeTarget(9 * 60, 10 * 60, 20), {
+    start: '09:00',
+    end: '10:15',
+  });
+  assert.deepEqual(resizeTimeTarget(9 * 60, 10 * 60, -120), {
+    start: '09:00',
+    end: '09:15',
+  });
+  assert.deepEqual(placeTimeTarget(14 * 60 + 7, 45), {
+    start: '14:00',
+    end: '14:45',
+  });
+});
+
+test('derives the default create range from the date and current time', () => {
+  const now = new Date(2026, 11, 31, 10, 7);
+  assert.deepEqual(defaultTimeRange('2026-12-31', '2026-12-31', 30, now), {
+    start: '10:30',
+    end: '11:00',
+  });
+  assert.deepEqual(defaultTimeRange('2027-01-01', '2026-12-31', 60, now), {
+    start: '09:00',
+    end: '10:00',
+  });
+});

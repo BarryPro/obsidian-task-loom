@@ -10,6 +10,7 @@ import {
   simplifyMarkdown,
 } from './parser.ts';
 import { DAILY_GROUP } from './types.ts';
+import { parseTaskTime } from './time.ts';
 import type {
   DailyNotesRange,
   DailyTaskKind,
@@ -148,6 +149,7 @@ export function parseDailyNote(
     }
     const parent = taskStack[taskStack.length - 1] ?? null;
     const sectionPath = headingStack.map((heading) => heading.title);
+    const time = parseTaskTime(rawText);
     const task: TaskNode = {
       id: `${filePath}:${lineIndex}`,
       filePath,
@@ -160,6 +162,8 @@ export function parseDailyNote(
       displayText: displayTextFromTaskText(rawText),
       due: extractDueDate(rawText),
       start: extractStartDate(rawText),
+      timeStart: time.start,
+      timeEnd: time.end,
       project: DAILY_GROUP,
       projectPath: dailyFolder,
       noteTitle: dailyDate,

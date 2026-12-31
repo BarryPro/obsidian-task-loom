@@ -1,10 +1,18 @@
 import { isValidIsoDate } from './dates.ts';
 import { countIndent, isValidTaskLine } from './parser.ts';
+import {
+  formatTimeToken,
+  normalizeEndTimeText,
+  normalizeTimeText,
+  parseTaskTimePrefix,
+  timeToMinutes,
+} from './time.ts';
 
 const CHECKBOX_RE = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([^\]])(\])/;
 const DUE_TOKEN_RE = /\s*📅\s*\d{4}-\d{2}-\d{2}/gu;
 const BLOCK_ID_RE = /(\s+\^[A-Za-z0-9-]+)\s*$/;
 const INDENT_RE = /^[ \t]*/;
+const TASK_HEAD_RE = /^(\s*(?:[-*+]|\d+[.)])\s+\[[^\]]\])\s*(.*)$/;
 
 export function toggleCheckboxInLine(line: string, checked?: boolean): string | null {
   if (!isValidTaskLine(line)) return null;
@@ -30,6 +38,38 @@ export function setDueDateInLine(line: string, date: string | null): string | nu
   const cleaned = withoutBlockId.replace(DUE_TOKEN_RE, '').replace(/\s+$/u, '');
   const updated = date === null ? cleaned : `${cleaned} 📅 ${date}`;
   return `${updated}${blockId}`;
+}
+
+export function setTimeInLine(
+  line: string,
+  start: string | null,
+  end: string | null = null,
+): string | null {
+  if (!isValidTaskLine(line)) return null;
+  const match = TASK_HEAD_RE.exec(line);
+  if (!match) return null;
+  const head = match[1] ?? '';
+  const body = match[2] ?? '';
+  const prefix = parseTaskTimePrefix(body);
+  const rest = prefix ? body.slice(prefix.length).trimStart() : body.trimStart();
+
+  if (start === null) {
+    return rest ? `${head} ${rest}` : head;
+  }
+
+  const normalizedStart = normalizeTimeText(start);
+  if (!normalizedStart) return null;
+  let normalizedEnd: string | null = null;
+  if (end !== null) {
+    normalizedEnd = normalizeEndTimeText(end);
+    if (!normalizedEnd) return null;
+    const startMinutes = timeToMinutes(normalizedStart);
+    const endMinutes = timeToMinutes(normalizedEnd);
+    if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) return null;
+  }
+
+  const token = formatTimeToken(normalizedStart, normalizedEnd);
+  return rest ? `${head} ${token} ${rest}` : `${head} ${token}`;
 }
 
 export function rewriteLine(

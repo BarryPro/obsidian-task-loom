@@ -112,3 +112,18 @@ test('a task indented under another task belongs to its parent; headings reset t
   assert.equal(note.tasks[2]?.parentId, null);
   assert.equal(note.tasks[2]?.section, 'B');
 });
+
+test('parses leading time prefixes without treating mid-title times as schedules', () => {
+  const content = [
+    '- [ ] 09:00–10:00 需求评审 📅 2026-12-31',
+    '- [ ] 14:30 写周报',
+    '- [ ] 截止时间 18:00 提交',
+  ].join('\n');
+  const note = parseMarkdownTasks(content, 'p/Project/Project.md', 'Project', 'p/Project');
+  assert.equal(note.tasks[0]?.timeStart, '09:00');
+  assert.equal(note.tasks[0]?.timeEnd, '10:00');
+  assert.equal(note.tasks[0]?.due, '2026-12-31');
+  assert.equal(note.tasks[1]?.timeStart, '14:30');
+  assert.equal(note.tasks[1]?.timeEnd, null);
+  assert.equal(note.tasks[2]?.timeStart, null);
+});

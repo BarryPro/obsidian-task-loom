@@ -13,6 +13,9 @@ import type { CapturePayload } from './capture-modal.ts';
 import type { CalendarCreateDestination } from './calendar-create-modal.ts';
 import { dailyNotePathFor, resolveDailyNotesConfig } from './daily-config.ts';
 import { normalizeDailyNotesRange } from './daily.ts';
+import { defaultTimeRange } from './day-plan.ts';
+import { DayPlanTaskModal } from './day-plan-modal.ts';
+import { DayPlanView, VIEW_TYPE_TASK_LOOM_DAY } from './day-plan-view.ts';
 import { DeleteTaskModal } from './delete-task-modal.ts';
 import {
   bucketDropDate,
@@ -27,6 +30,16 @@ import type { OpenFileMode } from './open-mode.ts';
 import { descendantTasks, taskMap } from './parser.ts';
 import { TaskStore } from './store.ts';
 import { TaskLoomSettingTab } from './settings.ts';
+import {
+  endTimeFor,
+  formatTimeToken,
+  normalizeDayPlanDefaultMinutes,
+  normalizeDayPlanHours,
+  normalizeEndTimeText,
+  normalizeTimeText,
+  stripTimePrefix,
+  timeToMinutes,
+} from './time.ts';
 import { normalizeTouchDragSetting } from './views/touch-drag.ts';
 import {
   DEFAULT_PROJECTS_FOLDER,
@@ -43,6 +56,7 @@ import {
   removeTaskBlock,
   rewriteLine,
   setDueDateInLine,
+  setTimeInLine,
   toggleCheckboxInLine,
 } from './writeback.ts';
 
@@ -64,6 +78,7 @@ export default class TaskLoomPlugin extends Plugin {
   settings: TaskLoomSettings = cloneDefaults();
   store!: TaskStore;
   readonly views = new Set<TaskLoomView>();
+  readonly dayViews = new Set<DayPlanView>();
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -77,8 +92,15 @@ export default class TaskLoomPlugin extends Plugin {
       VIEW_TYPE_TASK_LOOM,
       (leaf) => new TaskLoomView(leaf, this),
     );
+    this.registerView(
+      VIEW_TYPE_TASK_LOOM_DAY,
+      (leaf) => new DayPlanView(leaf, this),
+    );
     this.addRibbonIcon('list-checks', 'Task Loom', () => {
       void this.activateView();
+    });
+    this.addRibbonIcon('clock', t('Task Loom 日计划', 'Task Loom day plan'), () => {
+      void this.activateDayPlan();
     });
     this.addCommand({
       id: 'open-view',
@@ -92,6 +114,13 @@ export default class TaskLoomPlugin extends Plugin {
       name: t('重新读取项目任务', 'Reload project tasks'),
       callback: () => {
         void this.store.rebuild();
+      },
+    });
+    this.addCommand({
+      id: 'open-day-plan',
+      name: t('打开日计划（侧边栏）', 'Open day plan (sidebar)'),
+      callback: () => {
+        void this.activateDayPlan();
       },
     });
     this.addCommand({
@@ -144,6 +173,18 @@ export default class TaskLoomPlugin extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
 
+  async activateDayPlan(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_TASK_LOOM_DAY);
+    const existingLeaf = existing[0];
+    if (existingLeaf) {
+      await this.app.workspace.revealLeaf(existingLeaf);
+      return;
+    }
+    const leaf = this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf('tab');
+    await leaf.setViewState({ type: VIEW_TYPE_TASK_LOOM_DAY, active: true });
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
   async toggleTask(task: TaskNode): Promise<boolean> {
     const target = !task.checked;
     return this.updateTaskLine(
@@ -163,6 +204,145 @@ export default class TaskLoomPlugin extends Plugin {
       (line) => setDueDateInLine(line, date),
       t('更新日期失败', 'Could not update date'),
     );
+  }
+
+  async setTaskTime(
+    task: TaskNode,
+    start: string | null,
+    end: string | null,
+    dueDate?: string,
+  ): Promise<boolean> {
+    if (start !== null) {
+      const normalizedStart = normalizeTimeText(start);
+      if (!normalizedStart) {
+        new Notice(t('开始时间格式无效。', 'Invalid start time.'));
+        return false;
+      }
+      if (end !== null) {
+        const normalizedEnd = normalizeEndTimeText(end);
+        const startMinutes = timeToMinutes(normalizedStart);
+        const endMinutes = normalizedEnd === null ? null : timeToMinutes(normalizedEnd);
+        if (normalizedEnd === null || startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
+          new Notice(t('结束时间需要晚于开始时间。', 'The end time must be after the start time.'));
+          return false;
+        }
+      }
+    }
+    if (dueDate !== undefined && !isValidIsoDate(dueDate)) {
+      new Notice(t('日期格式无效。', 'Invalid date.'));
+      return false;
+    }
+    return this.updateTaskLine(
+      task,
+      (line) => {
+        let next = setTimeInLine(line, start, end);
+        if (next === null) return null;
+        if (dueDate !== undefined) next = setDueDateInLine(next, dueDate);
+        return next;
+      },
+      t('更新时间失败', 'Could not update time'),
+    );
+  }
+
+  openTaskTimeModal(task: TaskNode, date?: string): void {
+    const targetDate = date ?? task.dailyDate ?? task.due ?? task.start ?? todayIso();
+    const fallback = defaultTimeRange(
+      targetDate,
+      todayIso(),
+      this.settings.dayPlanDefaultMinutes,
+    );
+    const start = task.timeStart ?? fallback.start;
+    const end = task.timeEnd ?? endTimeFor(start, this.settings.dayPlanDefaultMinutes);
+    const needsDueDate = task.source === 'project' && !task.due && !task.start;
+    new DayPlanTaskModal(this.app, {
+      date: targetDate,
+      mode: 'edit',
+      taskTitle: stripTimePrefix(task.displayText) || t('（未命名任务）', '(Untitled task)'),
+      initialStart: start,
+      initialEnd: end,
+      defaultMinutes: this.settings.dayPlanDefaultMinutes,
+      onSubmit: async ({ start: nextStart, end: nextEnd }) =>
+        this.setTaskTime(task, nextStart, nextEnd, needsDueDate ? targetDate : undefined),
+      onClearTime: async () => this.setTaskTime(task, null, null),
+    }).open();
+  }
+
+  openDayPlanCreateModal(date: string, initialStart?: string): void {
+    const fallback = defaultTimeRange(date, todayIso(), this.settings.dayPlanDefaultMinutes);
+    const start = normalizeTimeText(initialStart ?? '') ?? fallback.start;
+    const end = endTimeFor(start, this.settings.dayPlanDefaultMinutes);
+    new DayPlanTaskModal(this.app, {
+      date,
+      mode: 'create',
+      initialStart: start,
+      initialEnd: end,
+      defaultMinutes: this.settings.dayPlanDefaultMinutes,
+      onSubmit: async ({ title, start: nextStart, end: nextEnd }) =>
+        this.createDayPlanTask(date, title, nextStart, nextEnd),
+    }).open();
+  }
+
+  async createDayPlanTask(
+    date: string,
+    title: string,
+    start: string,
+    end: string,
+  ): Promise<boolean> {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      new Notice(t('请输入任务名称。', 'Enter a task title.'));
+      return false;
+    }
+    if (!isValidIsoDate(date)) {
+      new Notice(t('日期格式无效。', 'Invalid date.'));
+      return false;
+    }
+    const normalizedStart = normalizeTimeText(start);
+    const normalizedEnd = normalizeEndTimeText(end);
+    const startMinutes = normalizedStart === null ? null : timeToMinutes(normalizedStart);
+    const endMinutes = normalizedEnd === null ? null : timeToMinutes(normalizedEnd);
+    if (
+      normalizedStart === null
+      || normalizedEnd === null
+      || startMinutes === null
+      || endMinutes === null
+      || endMinutes <= startMinutes
+    ) {
+      new Notice(t('起止时间无效。', 'Invalid start or end time.'));
+      return false;
+    }
+    try {
+      const file = await this.ensureDailyNote(date);
+      const token = formatTimeToken(normalizedStart, normalizedEnd);
+      await this.app.vault.process(file, (content) =>
+        insertDailyTodoTask(content, `${token} ${cleanTitle}`));
+      await this.store.rebuild();
+      new Notice(
+        t(
+          `已安排「${cleanTitle}」到 ${formatShortDate(date)} ${token}`,
+          `Scheduled "${cleanTitle}" on ${formatShortDate(date)} ${token}`,
+        ),
+      );
+      return true;
+    } catch (error) {
+      console.error('Task Loom: day plan task creation failed', error);
+      new Notice(t(
+        '创建任务失败，请检查文件权限后重试。',
+        'Could not create the task. Check file access and try again.',
+      ));
+      return false;
+    }
+  }
+
+  async openDailyNote(date: string): Promise<void> {
+    if (!isValidIsoDate(date)) return;
+    try {
+      const file = await this.ensureDailyNote(date);
+      await this.openFileInMainArea(file.path);
+    } catch (error) {
+      console.error('Task Loom: open daily note failed', error);
+      new Notice(t('打开日报失败。', 'Could not open the daily note.'));
+    }
   }
 
   confirmDeleteTask(task: TaskNode): void {
@@ -281,25 +461,7 @@ export default class TaskLoomPlugin extends Plugin {
     try {
       if (destination.kind === 'daily') {
         const date = start;
-        const time = currentTimeLabel();
-        const config = resolveDailyNotesConfig(this.app, this.settings);
-        const path = dailyNotePathFor(config.folder, date);
-        let file = this.app.vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) {
-          if (config.folder && !this.app.vault.getAbstractFileByPath(config.folder)) {
-            try {
-              await this.app.vault.createFolder(config.folder);
-            } catch (error) {
-              if (!/exists/i.test(String(error))) throw error;
-            }
-          }
-          const template = config.template ? await this.readTemplate(config.template) : null;
-          const initial = template
-            ? fillDailyTemplate(template, date, time)
-            : defaultDailySkeleton(date);
-          file = await this.app.vault.create(path, initial);
-        }
-        if (!(file instanceof TFile)) throw new Error('Daily note was not created');
+        const file = await this.ensureDailyNote(date);
         await this.app.vault.process(file, (content) =>
           insertDailyScheduledTask(content, cleanTitle, start, end));
         await this.store.rebuild();
@@ -476,24 +638,7 @@ export default class TaskLoomPlugin extends Plugin {
 
       const date = todayIso();
       const time = currentTimeLabel();
-      const config = resolveDailyNotesConfig(this.app, this.settings);
-      const path = dailyNotePathFor(config.folder, date);
-      let file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) {
-        if (config.folder && !this.app.vault.getAbstractFileByPath(config.folder)) {
-          try {
-            await this.app.vault.createFolder(config.folder);
-          } catch (error) {
-            if (!/exists/i.test(String(error))) throw error;
-          }
-        }
-        const template = config.template ? await this.readTemplate(config.template) : null;
-        const initial = template
-          ? fillDailyTemplate(template, date, time)
-          : defaultDailySkeleton(date);
-        file = await this.app.vault.create(path, initial);
-      }
-      if (!(file instanceof TFile)) throw new Error('Daily note was not created');
+      const file = await this.ensureDailyNote(date);
       await this.app.vault.process(file, (content) => (
         payload.destination === 'thino'
           ? appendThinoMemo(content, {
@@ -529,6 +674,54 @@ export default class TaskLoomPlugin extends Plugin {
     }
   }
 
+  private async ensureDailyNote(date: string): Promise<TFile> {
+    const time = currentTimeLabel();
+    const config = resolveDailyNotesConfig(this.app, this.settings);
+    const path = dailyNotePathFor(config.folder, date);
+    let file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) {
+      if (config.folder && !this.app.vault.getAbstractFileByPath(config.folder)) {
+        try {
+          await this.app.vault.createFolder(config.folder);
+        } catch (error) {
+          if (!/exists/i.test(String(error))) throw error;
+        }
+      }
+      const template = config.template ? await this.readTemplate(config.template) : null;
+      const initial = template
+        ? fillDailyTemplate(template, date, time)
+        : defaultDailySkeleton(date);
+      file = await this.app.vault.create(path, initial);
+    }
+    if (!(file instanceof TFile)) throw new Error('Daily note was not created');
+    return file;
+  }
+
+  async openFileInMainArea(filePath: string, line?: number): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) {
+      new Notice(t('找不到原笔记，可能已被移动或删除。', 'The source note was moved or deleted.'));
+      return;
+    }
+    try {
+      const existing = this.app.workspace.getLeavesOfType('markdown').find((leaf) => {
+        const view = leaf.view as unknown as { file?: TFile | null };
+        return view.file?.path === filePath;
+      });
+      if (existing) {
+        await this.app.workspace.revealLeaf(existing);
+        if (line !== undefined) existing.setEphemeralState({ line, scroll: line });
+        return;
+      }
+      const leaf = this.app.workspace.getLeaf('tab');
+      await leaf.openFile(file, { active: true });
+      if (line !== undefined) leaf.setEphemeralState({ line, scroll: line });
+    } catch (error) {
+      console.error('Task Loom: open note in main area failed', error);
+      new Notice(t('打开笔记失败。', 'Could not open the note.'));
+    }
+  }
+
   private findTaskLoomView(event?: MouseEvent): TaskLoomView | null {
     const currentTarget = event?.currentTarget;
     if (currentTarget instanceof Element) {
@@ -556,6 +749,10 @@ export default class TaskLoomPlugin extends Plugin {
     next.touchDrag = normalizeTouchDragSetting(next.touchDrag);
     next.dailyNotesFolder = next.dailyNotesFolder.trim();
     next.dailyNotesRange = normalizeDailyNotesRange(next.dailyNotesRange);
+    const dayPlanHours = normalizeDayPlanHours(next.dayPlanStartHour, next.dayPlanEndHour);
+    next.dayPlanStartHour = dayPlanHours.startHour;
+    next.dayPlanEndHour = dayPlanHours.endHour;
+    next.dayPlanDefaultMinutes = normalizeDayPlanDefaultMinutes(next.dayPlanDefaultMinutes);
     this.settings = next;
     await this.saveData(this.settings);
     await this.store.rebuild();
@@ -572,6 +769,10 @@ export default class TaskLoomPlugin extends Plugin {
     const excluded = Array.isArray(saved?.excludedFolders)
       ? saved.excludedFolders.filter((item): item is string => typeof item === 'string')
       : [...DEFAULT_SETTINGS.excludedFolders];
+    const dayPlanHours = normalizeDayPlanHours(
+      saved?.dayPlanStartHour,
+      saved?.dayPlanEndHour,
+    );
     this.settings = {
       projectsFolder: typeof saved?.projectsFolder === 'string' && saved.projectsFolder.trim()
         ? saved.projectsFolder
@@ -589,11 +790,15 @@ export default class TaskLoomPlugin extends Plugin {
       dailyNotesRange: normalizeDailyNotesRange(saved?.dailyNotesRange),
       dailyNotesThino: saved?.dailyNotesThino !== false,
       dailyNotesLogseq: saved?.dailyNotesLogseq !== false,
+      dayPlanStartHour: dayPlanHours.startHour,
+      dayPlanEndHour: dayPlanHours.endHour,
+      dayPlanDefaultMinutes: normalizeDayPlanDefaultMinutes(saved?.dayPlanDefaultMinutes),
     };
   }
 
   private refreshViews(): void {
     for (const view of this.views) view.requestRender();
+    for (const view of this.dayViews) view.requestRender();
   }
 
   private async updateTaskLine(

@@ -4,6 +4,7 @@ import {
   removeTaskBlock,
   rewriteLine,
   setDueDateInLine,
+  setTimeInLine,
   toggleCheckboxInLine,
 } from '../src/writeback.ts';
 
@@ -40,6 +41,36 @@ test('adds, replaces and clears a due date without losing tags or block ids', ()
     '- [ ] 需求一 ^block-1',
   );
   assert.equal(setDueDateInLine('- [ ] task', '2026-02-30'), null);
+});
+
+test('adds, replaces and clears a leading time range', () => {
+  assert.equal(
+    setTimeInLine('- [ ] 需求一', '9:00', '10:00'),
+    '- [ ] 09:00–10:00 需求一',
+  );
+  assert.equal(
+    setTimeInLine('- [ ] 需求一 #需求', '14:30', null),
+    '- [ ] 14:30 需求一 #需求',
+  );
+  assert.equal(
+    setTimeInLine('- [ ] 09:10–11:40 逛植物馆 📅 2026-12-30 ^block-1', '13:00', '15:00'),
+    '- [ ] 13:00–15:00 逛植物馆 📅 2026-12-30 ^block-1',
+  );
+  assert.equal(
+    setTimeInLine('- [ ] 09:00 开会', null),
+    '- [ ] 开会',
+  );
+  assert.equal(
+    setTimeInLine('  - [ ] 09:00–10:00 子项', '10:00', '11:00'),
+    '  - [ ] 10:00–11:00 子项',
+  );
+  assert.equal(
+    setTimeInLine('- [ ] 夜班', '23:00', '24:00'),
+    '- [ ] 23:00–24:00 夜班',
+  );
+  assert.equal(setTimeInLine('- [ ] task', '10:00', '09:00'), null);
+  assert.equal(setTimeInLine('- [ ] task', '25:00', null), null);
+  assert.equal(setTimeInLine('not a task', '09:00', '10:00'), null);
 });
 
 test('rewrites only the matching line and preserves CRLF', () => {

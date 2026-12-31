@@ -1,4 +1,5 @@
 import { isValidIsoDate } from './dates.ts';
+import { parseTaskTime } from './time.ts';
 import type { ParsedNote, TaskNode } from './types.ts';
 
 export const TASK_LINE_RE = /^(\s*)((?:[-*+]|\d+[.)]))\s+\[([^\]])\](?:\s+(.*))?$/;
@@ -112,6 +113,7 @@ export function parseMarkdownTasks(
     const parent = taskStack[taskStack.length - 1] ?? null;
     const id = `${filePath}:${lineIndex}`;
     const sectionPath = headingStack.map((heading) => heading.title);
+    const time = parseTaskTime(rawText);
     const task: TaskNode = {
       id,
       filePath,
@@ -124,6 +126,8 @@ export function parseMarkdownTasks(
       displayText: displayTextFromTaskText(rawText),
       due: extractDate(rawText, DUE_RE),
       start: extractDate(rawText, START_RE),
+      timeStart: time.start,
+      timeEnd: time.end,
       project,
       projectPath,
       noteTitle,

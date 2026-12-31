@@ -114,3 +114,35 @@ test('detects daily note names and date ranges', () => {
   assert.equal(isDailyDateInRange('2026-11-30', '2026-12-30', 'recent-30'), false);
   assert.equal(isDailyDateInRange('2025-01-01', '2026-12-30', 'all'), true);
 });
+
+test('parses leading time prefixes in daily tasks', () => {
+  const content = [
+    '### Logseq & #Todo',
+    '- [ ] 08:30 民宿早餐',
+    '- [ ] 09:10–11:40 逛植物馆',
+    '- [x] 13:00-15:00 午睡',
+    '- [ ] 没有时间的任务',
+    '- 17:35 备忘录',
+    '\t- [ ] 19:00~20:00 服务开通',
+  ].join('\n');
+  const note = parseDailyNote(content, 'daily/2026-12-31.md', '2026-12-31', 'daily');
+  const breakfast = note.tasks.find((task) => task.displayText === '08:30 民宿早餐');
+  assert.ok(breakfast);
+  assert.equal(breakfast.timeStart, '08:30');
+  assert.equal(breakfast.timeEnd, null);
+  const museum = note.tasks.find((task) => task.displayText === '09:10–11:40 逛植物馆');
+  assert.ok(museum);
+  assert.equal(museum.timeStart, '09:10');
+  assert.equal(museum.timeEnd, '11:40');
+  const nap = note.tasks.find((task) => task.displayText === '13:00-15:00 午睡');
+  assert.ok(nap);
+  assert.equal(nap.timeStart, '13:00');
+  assert.equal(nap.timeEnd, '15:00');
+  assert.equal(nap.checked, true);
+  const plain = note.tasks.find((task) => task.displayText === '没有时间的任务');
+  assert.equal(plain?.timeStart, null);
+  const thino = note.tasks.find((task) => task.displayText === '19:00~20:00 服务开通');
+  assert.equal(thino?.timeStart, '19:00');
+  assert.equal(thino?.timeEnd, '20:00');
+  assert.equal(thino?.memoTime, '17:35');
+});

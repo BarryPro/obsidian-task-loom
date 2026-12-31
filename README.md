@@ -1,8 +1,8 @@
 # Task Loom
 
-**Task Loom** is an open-source Obsidian plugin for planning nested Markdown checkbox tasks as **Project → Requirement → Checklist**, with hierarchical list, board, calendar, and timeline views.
+**Task Loom** is an open-source Obsidian plugin for planning nested Markdown checkbox tasks as **Project → Requirement → Checklist**, with hierarchical list, board, calendar, timeline, and an hourly day plan sidebar.
 
-> **English**: Keep writing multiple `- [ ]` tasks in one Markdown file. Task Loom reads project notes, treats top-level checkboxes as requirements and indented checkboxes as checklists, and gives you board, calendar, and timeline planning views. Dates and completion are written back to the original Markdown line. The layout adapts to phone, foldable, split-screen, and narrow desktop panes. MIT licensed. Install with BRAT using `BarryPro/obsidian-task-loom`.
+> **English**: Keep writing multiple `- [ ]` tasks in one Markdown file. Task Loom reads project notes, treats top-level checkboxes as requirements and indented checkboxes as checklists, and gives you board, calendar, timeline, and hourly day plan planning views. Add `HH:MM` or `HH:MM–HH:MM` at the start of a task to place it on the sidebar day plan. Dates, times, and completion are written back to the original Markdown line. The layout adapts to phone, foldable, split-screen, and narrow desktop panes. MIT licensed. Install with BRAT using `BarryPro/obsidian-task-loom`.
 
 ## Screenshots
 
@@ -41,6 +41,8 @@ Task Loom 的取舍很简单：
 | Checklist | 缩进在需求下面的 `- [ ]`，可继续嵌套 |
 | 计划 / 截止日期 | 行尾写 `📅 2026-12-30`，或在日历/弹窗里选择日期 |
 | 开始日期 | 行尾写 `⏳ 2026-12-29` 或 `🛫 2026-12-29`，日历与时间线会画起止区间 |
+| 时间段 | 任务开头写 `09:00` 或 `09:00–10:00`，侧边栏「日计划」按小时排布 |
+| 日计划 | 按天查看当日日报任务与当天单日项目需求；点空白时段新建、拖拽或弹窗调整时间 |
 | 已完成 | `- [x]` |
 
 示例：
@@ -68,6 +70,7 @@ Task Loom 的取舍很简单：
 - 默认只读项目同名主页，避免把项目目录里的调研笔记、学习路线、模板步骤等复选框误当成需求。需要读取项目目录内其他笔记时，可在设置里切换为“项目目录内全部笔记”。
 - **日报与 Thino 也是任务来源**：日报 `Logseq & #Todo` 与手写复选框、Thino 写在日报里的 `- HH:mm` 备忘录及其缩进 `- [ ]` 都会汇总到「日报与 Thino」分组；日报自动汇总区块里的复选框始终忽略。
 - **快速收集**可直接写入今日日报的 Thino 备忘录、`Logseq & #Todo`，或某个项目主页的任务区，不需要离开 Task Loom。日历里新建的任务默认进入开始日期的日报；只有显式关联项目时才写入项目主页。
+- **按小时排期**：在任务文字开头写 `09:00` 或 `09:10–11:40`（横线支持 `-`、`–`、`—`、`~`、`～`），即可出现在侧边栏「日计划」的小时时间轴上；只写开始时间时按设置里的默认时长（默认 30 分钟）显示。
 
 ## 功能
 
@@ -116,7 +119,19 @@ Task Loom 的取舍很简单：
 - 每条时间线行尾和未排期列表行尾都有 `⋯` 菜单，可直接删除任务。
 - 时间线只展示需求层；checklist 作为需求详情留在层级清单中。
 
-### 5. 日报与 Thino 联动
+### 5. 日计划（侧边栏）
+
+- **独立侧边栏视图**：点主视图顶部的时钟按钮、左侧 Ribbon 的「Task Loom 日计划」时钟图标，或执行命令 **Task Loom: Open day plan (sidebar)**，在右侧边栏打开日计划；支持前一天 / 后一天 / 回到今天。打开今天时自动滚动到当前时间，并用红线标出当前时刻。
+- **当天任务来源**：所选日期日报里的任务（`Logseq & #Todo`、Thino 备忘录下的复选框、手写复选框），以及项目主页中 `📅` 为当天的单日需求；未写时间的任务进入可折叠的「待安排时间」托盘。跨天区间项目任务不拆到日计划。
+- **小时时间轴**：默认显示 00:00–24:00，可在设置里调整开始 / 结束小时；有任务早于开始小时或晚于结束小时时，时间轴自动扩展。时间重叠的任务自动分道并排，任务块显示时间与所属项目，已完成任务弱化显示。
+- **点击空档新建**：点时间轴上的空白时段会打开时间弹窗，按所点时间预填开始 / 结束时间（默认 30 分钟，可改）；输入任务名后写入当日日报的 `### Logseq & #Todo` 区，格式为 `- [ ] 09:00–09:30 任务名`，并自动创建缺失的当日日报。
+- **排期与调整**：点「待安排时间」里的时钟按钮或把任务拖入时间轴即可安排时间；点任务块（或 `⋯` / 右键菜单）可调整时间、清除时间、打开所在笔记、标记完成或删除。主视图的任务菜单也新增「安排时间… / 清除时间」；为无日期的项目任务安排时间时会同时补上当天的 `📅`。
+- **桌面拖拽**：拖动任务块可移动开始时间（保持时长，15 分钟吸附）；拖任务块底部手柄可改结束时间；未排期任务可直接拖到时间轴（默认时长由设置决定）。拖拽时会显示落点线与时间提示。
+- **触屏操作**：手机 / 折叠屏上点击任务块或待安排任务的时钟按钮，在时间弹窗里用原生时间选择器调整开始 / 结束时间，不依赖拖拽。
+- **写回安全**：勾选、时间与完成状态都写回原 Markdown 行；时间写回只修改行首 `HH:MM` / `HH:MM–HH:MM` 前缀，保留 `📅` 日期、`#标签` 与行尾 `^block-id`。
+- **设置**：`设置 → Task Loom → 日计划（侧边栏）` 可配置时间轴开始小时、结束小时与默认任务时长。
+
+### 6. 日报与 Thino 联动
 
 - **读取日报任务**：默认跟随 Obsidian 核心「日记」插件目录，读取最近 30 天的 `YYYY-MM-DD.md`；可在设置中改为其他 Vault 相对路径、最近 7 / 14 / 90 天或全部日报。
 - **识别 Thino 备忘录**：`- HH:mm` 开头的 Thino 备忘录及其缩进的 `- [ ]` 会作为任务进入 Task Loom；保留时间与备忘录原文作为元数据，默认只读最近 30 天，避免把很久以前的备忘录一次性带入待办。
@@ -130,7 +145,7 @@ Task Loom 的取舍很简单：
   - **日报 #Todo（今日日报）**：写入 `### Logseq & #Todo` 区域；
   - **项目需求**：写入所选项目主页中复选框最多的任务区（如 `## 当前行动` / `## 任务清单`）。
 
-### 6. 手机与折叠屏
+### 7. 手机与折叠屏
 
 - 所有布局都基于**容器宽度**（而不是窗口宽度）重排，适配单屏手机、折叠屏单屏 / 双屏 / 展开态、分屏窗口、横屏矮面板，以及 Obsidian 侧栏打开后的窄面板。
 - 折叠或展开时只重新排版，不重置当前视图、项目筛选、选中日期、未排期侧栏开关等状态。
@@ -144,6 +159,7 @@ Task Loom 的取舍很简单：
 - 手机与窄折叠屏（≤760px）的日历与时间线为「未排期 + 主视图」上下布局，未排期区默认能看到约两行；折叠屏展开态（761–940px）与宽屏改为左右并排，未排期侧栏宽 230–300px；横屏矮面板或打开侧栏的窄分屏也会自动并排，日历不再被压成一条缝，并压缩月历行高与议程高度以露出更多周。
 - 折叠屏展开态在 Obsidian 中会启用平板模式（`is-tablet`），其全局 `button` 内边距会撑宽自定义控件；Task Loom 已重置该内边距并恢复各控件自身间距，复选框保持方形、标题不被挤压、顶栏不溢出。
 - 看板列、状态跳转条与日历议程列表支持触摸滚动；页面根容器与工具栏在 320px 宽度起均无横向溢出。
+- 日计划在侧边栏、手机与折叠屏下保持顶栏单行、时间轴无横向溢出；触屏端通过时间弹窗排期，桌面端拖拽排期。
 
 ### 界面与交互参考
 
@@ -201,6 +217,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 5. 排期：在日历里点某一天，再点「安排到 MM-DD」多选未排期需求；也可点未排期行右侧日历图标逐条排期，桌面端拖动即可排期；手机端长按任务后拖到日期格，或点击日期后在下方议程点「安排任务」。弹窗内可用搜索、多选和“今天 / 明天 / 下周一”等快捷日期。日历与时间线侧栏右上角可收起“未排期”。
 6. 新建排期：在日历空白处按住鼠标拖选一天或多天，松开后直接在选区条内输入名称并按 `Enter` 创建（默认写入开始日期的日报，单日任务写 `📅 日期`，跨天写 `⏳ 开始 📅 结束`）；也可双击日期、点日期右上角 `+`，或点工具栏 / 选中日议程标题栏的「新建」按钮。需要关联项目或调整日期时点条尾铅笔按钮，在弹窗里切换归属并确认。跨天需求会以区间条显示在月历中，并同步出现在时间线和选中日议程里。
 7. 收集：点击顶部 `＋` 打开快速收集，选择 Thino 备忘录、日报 `#Todo` 或项目需求；日报与 Thino 里已有的任务会出现在「日报与 Thino」分组和对应日期的日历议程中。
+8. 日计划：点顶部时钟按钮（或左侧 Ribbon 的时钟图标、命令 **Task Loom: Open day plan (sidebar)**）在右侧边栏打开「日计划」。任务开头写 `09:00–10:00` 即显示为定时块；点击空白时段新建日报任务，点击任务块或时钟按钮调整时间，桌面端拖动任务块 / 底边 / 待安排任务即可排期。
 
 ### 设置项
 
@@ -218,7 +235,9 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 - **触屏交互 · 长按拖拽移动任务**：默认开启。手机上长按任务约 0.4 秒后拖动，拖到日期或看板状态列即可移动；关闭后可用任务菜单或日历图标安排。
 - **需求看板 · 本周与以后的分界**：默认按自然周（周一至周日）；也可选未来 7 / 14 / 30 天（从今天算起并包含今天）。修改后同步影响看板分列、列标题日期和拖拽 / 菜单落点，不会修改任务上的 `📅` 日期。
 - **需求看板 · 列名称**：已逾期 / 今天 / 明天 / 本周 / 以后 / 未排期 / 已完成 七个列名都可自定义（最多 24 个字符），留空恢复默认；列名会同步用于看板列、状态跳转条和卡片菜单的移动项。
-- **恢复默认**：一键恢复默认目录、排除列表、扫描模式、日报/Thino 选项、触屏交互、本周分界和全部列名，不会修改任何笔记。
+- **日计划（侧边栏） · 时间轴开始 / 结束小时**：默认 `0`–`24`（完整一天）；有任务早于或晚于该范围时，时间轴会自动扩展显示，不会隐藏任务。
+- **日计划（侧边栏） · 默认任务时长**：默认 30 分钟，可选 15 / 30 / 45 / 60 / 90 / 120 分钟；用于只写了开始时间的任务、从空档新建的任务以及拖入时间轴的默认时长。
+- **恢复默认**：一键恢复默认目录、排除列表、扫描模式、日报/Thino 选项、日计划时间轴、触屏交互、本周分界和全部列名，不会修改任何笔记。
 
 ## 隐私与写回安全
 
@@ -227,6 +246,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 - 修改走 Obsidian 的 `vault.process`，每次只改目标行：
   - 勾选只替换 `[ ]` / `[x]` 状态字符；
   - 日期只增删 `📅 YYYY-MM-DD`，保留 `#标签` 和行尾块引用 `^block-id`；
+  - 时间只增删行首 `HH:MM` 或 `HH:MM–HH:MM` 前缀，保留日期、标签与块引用；
   - 保留原文件的换行风格（LF / CRLF）。
 - 写回前会核对目标行原文；如果行已被移动或修改导致无法唯一匹配，会拒绝写入并提示刷新后重试，不会改错行。
 - 建议用 Git 或 Obsidian Sync 保留笔记历史，重要改动前先提交一次。
@@ -238,7 +258,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 | 做法 | 参考来源 | Task Loom 的采用方式 |
 |---|---|---|
 | 开源协议从首个提交就写进仓库根目录 | Obsidian Sample Plugin（0BSD）、Tasklines（MIT）、Obsidian Tasks（MIT） | 首个 commit 即包含 [LICENSE](LICENSE)（MIT），README 末尾也注明协议；不是后补 |
-| `manifest.json` 与 `versions.json` 分离 | 官方示例插件 | 根目录提供 `manifest.json`（当前版本 `1.12.1`）和 `versions.json` 映射最低 Obsidian 版本 |
+| `manifest.json` 与 `versions.json` 分离 | 官方示例插件 | 根目录提供 `manifest.json`（当前版本 `1.15.0`）和 `versions.json` 映射最低 Obsidian 版本 |
 | 版本 tag 必须与 `manifest.json` 完全一致，不带 `v` 前缀 | 官方示例插件、Tasklines 发布流程 | `.npmrc` 设置 `tag-version-prefix=""`；发布工作流校验 `tag == manifest.version == package.version` |
 | Release 附件放置 `main.js`、`manifest.json`、`styles.css` | 官方示例插件 README、Tasklines 发布流程 | 发布工作流自动构建并上传这三个文件；这也是 BRAT 能直接安装的前提 |
 | 用 GitHub Actions 自动构建、测试、lint 后创建 Release | 官方示例插件、Tasklines | `.github/workflows/release.yml` 在 tag push 时执行构建、单测、lint、创建 Release，并附带可手动安装的 zip |
@@ -253,7 +273,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 npm ci
 npm run dev      # 开发构建并监听
 npm run build    # tsc 类型检查 + esbuild 生产构建
-npm test         # Node 原生测试运行器，51 个纯逻辑测试
+npm test         # Node 原生测试运行器，72 个纯逻辑测试
 npm run lint     # eslint-plugin-obsidianmd 推荐规则
 ```
 
@@ -271,6 +291,10 @@ obsidian-task-loom/
 │   ├── capture-modal.ts # 快速收集弹窗
 │   ├── writeback.ts     # 单行安全写回
 │   ├── dates.ts         # 本地日期、周/月、看板分桶
+│   ├── time.ts          # 时间前缀解析、格式化与日计划设置规范化
+│   ├── day-plan.ts      # 日计划任务收集、分道布局与拖拽时间计算
+│   ├── day-plan-view.ts # 侧边栏日计划小时视图（ItemView）
+│   ├── day-plan-modal.ts # 新建 / 调整任务时间弹窗
 │   ├── store.ts         # Vault 文件扫描与增量刷新
 │   ├── paths.ts         # 路径规范化与隐私排除
 │   ├── settings.ts      # Obsidian 1.13+ 声明式设置
@@ -297,7 +321,11 @@ git push --tags
 ## 已知边界
 
 - 只处理列表形式的复选框（`- [ ]`、`* [ ]`、`+ [ ]`、`1. [ ]`）；引用块里的 `> - [ ]` 和表格里的复选框不会进入视图。
-- 日历只到“哪一天”，不做小时/分钟时段、提醒或重复任务。
+- 日历和时间线只到“哪一天”；按小时排期由独立的侧边栏「日计划」负责，不做提醒、闹钟或重复任务。
+- 日计划只识别任务开头的 `HH:MM` / `HH:MM–HH:MM` 前缀（横线支持 `-`、`–`、`—`、`~`、`～`），写在文字中间的 `18:00` 不会当作排期时间；跨天项目区间任务不会拆到日计划，请按天写日报任务。
+- 日计划的日报来源遵循「日报与 Thino · 读取范围」设置（默认最近 30 天），当天项目任务只取 `📅` 为当天的单日需求；早于 / 晚于设置时段的任务会自动扩展时间轴。
+- 日计划桌面端拖拽按 15 分钟吸附；触屏端通过时间弹窗调整（不提供长按拖拽时间块）；单时间任务按默认时长显示，不做结束时间自动顺延或重叠提醒。
+- 日计划不会因打开视图而创建日报：点击空白时段新建任务，或点「打开当日日报」时，才按日报模板或默认骨架创建当日日报。
 - 日历拖选创建只响应鼠标 / 触控笔；触摸屏滚动优先，请使用工具栏或选中日议程的「新建」按钮并在弹窗中选择起止日期。
 - 父需求与 checklist 之间不做自动勾选联动；进度会实时统计。
 - 触摸端用长按拖拽替代 HTML5 拖拽，并保留显式菜单、日期弹窗和日期格点击；看板列与状态跳转条仍可横向滑动。

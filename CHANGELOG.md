@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.15.0 — 2026-12-31
+
+- Added a sidebar **Day plan** view with an hourly timeline for one day. Open it from the clock button in the Task Loom header, the `Task Loom day plan` ribbon icon, or the command `Task Loom: Open day plan (sidebar)`. Switch days with previous / next / Today; today's view auto-scrolls to the current time and shows a red current-time line.
+- Tasks can carry a leading `HH:MM` or `HH:MM–HH:MM` time prefix (supports `-`, `–`, `—`, `~`, `～`). The day plan shows the selected day's daily-note tasks (including `Logseq & #Todo`, Thino checkboxes, and hand-written checkboxes) plus single-day project tasks due that day; untimed tasks go to a collapsible **Unscheduled** tray.
+- Click any empty time slot to create a task in that day's daily note (`- [ ] HH:MM–HH:MM Title`); schedule an untimed task or edit a block through the time modal. On desktop, drag blocks to move them (15-minute snapping), drag the bottom edge to resize, and drag unscheduled tasks onto the timeline; on touch devices use the time modal. Completion and time edits write back to the original Markdown line.
+- Overlapping blocks are placed in side-by-side lanes. Tasks earlier or later than the configured hour range expand the timeline automatically. Day plan edits are also available from the task menu via `Schedule time…` and `Clear time`; schedule-time on an undated project task also sets `📅` to that day.
+- Added Day plan settings: timeline start hour (default 0), end hour (default 24), and default duration (15/30/45/60/90/120 minutes, default 30).
+- The day plan view adapts to narrow sidebars, phones and foldables without horizontal overflow; the main header's new day-plan button fits the responsive grid at all breakpoints.
+
 ## 1.14.0 — 2026-12-31
 
 - Calendar quick-create now supports single-day tasks. Drag within one day and release, double-click a day, or use the `+` button that appears on hover in the day cell to open the inline task-name bar for that day; `Enter` creates `- [ ] Title 📅 YYYY-MM-DD` in that day's daily note, `Esc` cancels, and the pencil opens the full modal with the date prefilled.
