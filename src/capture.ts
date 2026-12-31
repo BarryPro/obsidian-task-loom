@@ -85,6 +85,22 @@ export function insertDailyTodoTask(
   return appendBlock(content, ['### Logseq & #Todo', '', ...block]);
 }
 
+export function insertDailyScheduledTask(
+  content: string,
+  title: string,
+  start: string,
+  end: string,
+): string {
+  const first = title.trim();
+  let markers = '';
+  if (isValidIsoDate(start) && isValidIsoDate(end)) {
+    const rangeStart = start <= end ? start : end;
+    const rangeEnd = start <= end ? end : start;
+    markers = formatTaskSchedule(rangeStart, rangeEnd);
+  }
+  return insertDailyTodoTask(content, `${first}${markers ? ` ${markers}` : ''}`.trimEnd());
+}
+
 function countTopLevelTasks(lines: string[], start: number, end: number): number {
   let count = 0;
   let fence: string | null = null;

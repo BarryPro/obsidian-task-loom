@@ -4,11 +4,13 @@ import {
   appendThinoMemo,
   defaultDailySkeleton,
   fillDailyTemplate,
+  insertDailyScheduledTask,
   insertDailyTodoTask,
   insertProjectRequirement,
 } from './capture.ts';
 import { QuickCaptureModal } from './capture-modal.ts';
 import type { CapturePayload } from './capture-modal.ts';
+import type { CalendarCreateDestination } from './calendar-create-modal.ts';
 import { dailyNotePathFor, resolveDailyNotesConfig } from './daily-config.ts';
 import { normalizeDailyNotesRange } from './daily.ts';
 import {
@@ -208,8 +210,8 @@ export default class TaskLoomPlugin extends Plugin {
     }
   }
 
-  async createScheduledRequirement(
-    project: ProjectInfo,
+  async createScheduledTask(
+    destination: CalendarCreateDestination,
     title: string,
     start: string,
     end: string,
@@ -223,16 +225,55 @@ export default class TaskLoomPlugin extends Plugin {
       new Notice(t('起止日期无效。', 'Invalid date range.'));
       return false;
     }
-    if (!project.homeNotePath) {
-      new Notice(t('这个项目没有可写入的主页笔记。', 'This project has no home note to write to.'));
-      return false;
-    }
-    const file = this.app.vault.getAbstractFileByPath(project.homeNotePath);
-    if (!(file instanceof TFile)) {
-      new Notice(t('找不到项目主页。', 'Project note not found.'));
-      return false;
-    }
     try {
+      if (destination.kind === 'daily') {
+        const date = start;
+        const time = currentTimeLabel();
+        const config = resolveDailyNotesConfig(this.app, this.settings);
+        const path = dailyNotePathFor(config.folder, date);
+        let file = this.app.vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) {
+          if (config.folder && !this.app.vault.getAbstractFileByPath(config.folder)) {
+            try {
+              await this.app.vault.createFolder(config.folder);
+            } catch (error) {
+              if (!/exists/i.test(String(error))) throw error;
+            }
+          }
+          const template = config.template ? await this.readTemplate(config.template) : null;
+          const initial = template
+            ? fillDailyTemplate(template, date, time)
+            : defaultDailySkeleton(date);
+          file = await this.app.vault.create(path, initial);
+        }
+        if (!(file instanceof TFile)) throw new Error('Daily note was not created');
+        await this.app.vault.process(file, (content) =>
+          insertDailyScheduledTask(content, cleanTitle, start, end));
+        await this.store.rebuild();
+        new Notice(
+          start === end
+            ? t(
+              `已创建「${cleanTitle}」到 ${date} 日报：${formatShortDate(end)}`,
+              `Created "${cleanTitle}" in the ${date} daily note for ${formatShortDate(end)}`,
+            )
+            : t(
+              `已创建「${cleanTitle}」到 ${date} 日报：${formatShortDate(start)} → ${formatShortDate(end)}`,
+              `Created "${cleanTitle}" in the ${date} daily note for ${formatShortDate(start)} → ${formatShortDate(end)}`,
+            ),
+        );
+        return true;
+      }
+
+      const project = destination.project;
+      if (!project.homeNotePath) {
+        new Notice(t('这个项目没有可写入的主页笔记。', 'This project has no home note to write to.'));
+        return false;
+      }
+      const file = this.app.vault.getAbstractFileByPath(project.homeNotePath);
+      if (!(file instanceof TFile)) {
+        new Notice(t('找不到项目主页。', 'Project note not found.'));
+        return false;
+      }
       await this.app.vault.process(file, (content) =>
         insertProjectRequirement(content, cleanTitle, { start, end }));
       await this.store.rebuild();

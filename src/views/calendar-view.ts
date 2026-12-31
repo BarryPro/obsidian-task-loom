@@ -120,8 +120,8 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     attr: {
       type: 'button',
       title: t(
-        '为选中日期新建任务；也可以直接在日历上拖选多天',
-        'Create a task for the selected day, or drag across days on the calendar',
+        '新建任务；也可以直接在日历上拖选多天创建跨天任务',
+        'Create a task, or drag across days on the calendar to create a multi-day task',
       ),
     },
   });
@@ -157,7 +157,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
   }
   toolbar.createSpan({
     cls: 'pl-cal-drag-tip',
-    text: t('拖选日期新建任务', 'Drag days to create'),
+    text: t('拖选多天新建跨天任务', 'Drag days to create a multi-day task'),
   });
   toolbar.createSpan({
     cls: 'pl-cal-summary',
@@ -349,10 +349,17 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     });
   }
 
+  const draftEls: HTMLElement[] = [];
   const clearRangePreview = (): void => {
     for (const el of cellEls.values()) {
       el.classList.remove('is-range-preview', 'is-range-start', 'is-range-end');
+      const iso = el.dataset.date;
+      const index = cells.findIndex((cell) => cell.iso === iso);
+      const lanes = index >= 0 ? (rangeLayout.lanesByWeek[Math.floor(index / 7)] ?? 0) : 0;
+      if (lanes > 0) el.style.setProperty('--pl-cal-range-lanes', String(lanes));
+      else el.style.removeProperty('--pl-cal-range-lanes');
     }
+    while (draftEls.length > 0) draftEls.pop()?.remove();
   };
 
   const updateDragPreview = (): void => {
@@ -360,19 +367,47 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     if (!dragAnchor || !dragCurrent) return;
     const start = dragAnchor <= dragCurrent ? dragAnchor : dragCurrent;
     const end = dragAnchor <= dragCurrent ? dragCurrent : dragAnchor;
+    const startIndex = cells.findIndex((cell) => cell.iso === start);
+    const endIndex = cells.findIndex((cell) => cell.iso === end);
     for (const [iso, el] of cellEls) {
       if (iso < start || iso > end) continue;
       el.classList.add('is-range-preview');
       if (iso === start) el.classList.add('is-range-start');
       if (iso === end) el.classList.add('is-range-end');
     }
+    if (startIndex >= 0 && endIndex >= startIndex) {
+      const startWeek = Math.floor(startIndex / 7);
+      const endWeek = Math.floor(endIndex / 7);
+      for (let week = startWeek; week <= endWeek; week += 1) {
+        const lanes = rangeLayout.lanesByWeek[week] ?? 0;
+        const colStart = week === startWeek ? startIndex % 7 : 0;
+        const colEnd = week === endWeek ? endIndex % 7 : 6;
+        const draft = rangeLayer.createDiv({
+          cls: 'pl-cal-range pl-cal-range-draft',
+          text: start === end
+            ? t('拖动选择多天', 'Drag across days')
+            : t('＋ 新建跨天任务', '+ New multi-day task'),
+        });
+        draft.style.gridRow = String(week + 1);
+        draft.style.gridColumn = `${colStart + 1} / ${colEnd + 2}`;
+        draft.style.setProperty('--pl-lane', String(lanes));
+        draftEls.push(draft);
+        for (const [iso, el] of cellEls) {
+          if (iso < start || iso > end) continue;
+          const index = cells.findIndex((cell) => cell.iso === iso);
+          if (Math.floor(index / 7) === week) {
+            el.style.setProperty('--pl-cal-range-lanes', String(lanes + 1));
+          }
+        }
+      }
+    }
     if (!dragHint) dragHint = surface.createDiv({ cls: 'pl-cal-drag-hint' });
     const days = Math.abs(diffDays(start, end)) + 1;
     dragHint.textContent = start === end
-      ? t(`${formatShortDate(start)} · 松开新建任务`, `${formatShortDate(start)} · release to create`)
+      ? t('按住拖动 · 新建跨天任务', 'Drag across days · new multi-day task')
       : t(
-        `${formatShortDate(start)} → ${formatShortDate(end)} · ${days} 天`,
-        `${formatShortDate(start)} → ${formatShortDate(end)} · ${days} days`,
+        `＋ 新建跨天任务 · ${formatShortDate(start)} → ${formatShortDate(end)} · ${days} 天`,
+        `+ New multi-day task · ${formatShortDate(start)} → ${formatShortDate(end)} · ${days} days`,
       );
   };
 

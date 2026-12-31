@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   appendThinoMemo,
   fillDailyTemplate,
+  insertDailyScheduledTask,
   insertDailyTodoTask,
   insertProjectRequirement,
 } from '../src/capture.ts';
@@ -115,4 +116,27 @@ test('fills Obsidian date and time placeholders in a daily template', () => {
     fillDailyTemplate(template, '2026-12-30', '09:15'),
     '# 2026-12-30\n\n09:15\n2026-12-30',
   );
+});
+
+test('writes single-day and multi-day scheduled tasks into the daily #Todo section', () => {
+  const base = [
+    '# 2026-12-31',
+    '',
+    '### Logseq & #Todo',
+    '',
+    '- [ ] 已有待办',
+    '',
+  ].join('\n');
+
+  const range = insertDailyScheduledTask(base, '跨天规划', '2026-12-31', '2027-01-03');
+  assert.match(
+    range,
+    /### Logseq & #Todo\n{2}- \[ \] 跨天规划 ⏳ 2026-12-31 📅 2027-01-03\n{2}- \[ \] 已有待办/,
+  );
+
+  const single = insertDailyScheduledTask(base, '单日整理', '2027-01-01', '2027-01-01');
+  assert.match(single, /- \[ \] 单日整理 📅 2027-01-01/);
+
+  const reversed = insertDailyScheduledTask(base, '纠正顺序', '2027-01-03', '2026-12-31');
+  assert.match(reversed, /- \[ \] 纠正顺序 ⏳ 2026-12-31 📅 2027-01-03/);
 });

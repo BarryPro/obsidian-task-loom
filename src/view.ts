@@ -9,6 +9,7 @@ import {
   todayIso,
 } from './dates.ts';
 import { CalendarCreateModal } from './calendar-create-modal.ts';
+import { resolveDailyNotesConfig } from './daily-config.ts';
 import { DatePickerModal } from './date-modal.ts';
 import { isChinese, t } from './i18n.ts';
 import { isRequirement } from './parser.ts';
@@ -555,13 +556,6 @@ export class TaskLoomView extends ItemView {
     const end = isValidIsoDate(endIso) ? endIso : start;
     const projects = this.plugin.store.getProjects()
       .filter((project) => project.kind !== 'daily' && Boolean(project.homeNotePath));
-    if (projects.length === 0) {
-      new Notice(t(
-        '没有可写入的项目主页。请先在项目文件夹中创建同名主页笔记。',
-        'No project home note is available. Create a same-name home note in a project folder first.',
-      ));
-      return;
-    }
     const preferred = this.projectFilter !== ALL_PROJECTS
       ? this.projectFilter
       : this.lastCreatedProject;
@@ -573,15 +567,18 @@ export class TaskLoomView extends ItemView {
       end,
       projects,
       defaultProject,
-      onSubmit: async ({ project, title, start: rangeStart, end: rangeEnd }) => {
-        const ok = await this.plugin.createScheduledRequirement(
-          project,
+      dailyFolder: resolveDailyNotesConfig(this.app, this.plugin.settings).folder,
+      onSubmit: async ({ destination, title, start: rangeStart, end: rangeEnd }) => {
+        const ok = await this.plugin.createScheduledTask(
+          destination,
           title,
           rangeStart,
           rangeEnd,
         );
         if (!ok) return false;
-        this.lastCreatedProject = project.name;
+        if (destination.kind === 'project') {
+          this.lastCreatedProject = destination.project.name;
+        }
         this.calendarMonth = monthStart(rangeStart);
         this.selectedDate = rangeStart;
         this.calendarScrollTop = 0;

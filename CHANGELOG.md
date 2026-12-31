@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.0 — 2026-12-31
+
+- Calendar-created tasks no longer require a project. The create modal now defaults to "Daily plan", which writes the task to the start-date daily note's `### Logseq & #Todo` section (creating the note from the daily template or skeleton if needed). Linking a project is an explicit second option, and the project picker only appears when it is selected.
+- Reworked the multi-day create flow to make the action clearer: dragging shows a dashed `+ New multi-day task` draft bar directly across the selected days and a high-contrast hint with the date range and day count; the modal has a calendar-plus header, an accent range/day card, a two-option destination switch, and a `Create multi-day task` submit button when the range spans multiple days.
+- Daily plans use the same `⏳ start` / `📅 end` markers as project tasks, so range bars, agenda entries, board bucketing and timeline placement work without the task belonging to a project.
+
 ## 1.10.0 — 2026-12-31
 
 - Drag across days in the calendar to create a task for a range of dates. Releasing the mouse opens a quick-create modal with the start and end dates prefilled; edit the dates, pick a project, enter a title, and Task Loom writes `- [ ] Title ⏳ start 📅 end` (or `📅 date` for a single day) into the project home note.
