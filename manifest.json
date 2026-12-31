@@ -1,7 +1,7 @@
 {
   "id": "task-loom",
   "name": "Task Loom",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "minAppVersion": "1.13.0",
   "description": "Plan nested checkbox tasks by project in hierarchical list, board, calendar, timeline, and hourly day plan sidebar views. Dates, times, and completion write back to Markdown.",
   "author": "BarryPro",

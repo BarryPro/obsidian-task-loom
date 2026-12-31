@@ -1,4 +1,4 @@
-import { ItemView, Menu, setIcon, WorkspaceLeaf } from 'obsidian';
+import { ItemView, Menu, Notice, setIcon, WorkspaceLeaf } from 'obsidian';
 import {
   buildDayPlan,
   countDayPlanStats,
@@ -6,12 +6,15 @@ import {
   placeTimeTarget,
   resizeTimeTarget,
   resolveTaskTime,
+  selectionRangeFromDrag,
 } from './day-plan.ts';
-import type { DayPlanBlock } from './day-plan.ts';
+import type { DayPlanBlock, DaySelectionRange } from './day-plan.ts';
 import { addDays, formatLongDate, isValidIsoDate, todayIso } from './dates.ts';
 import { isChinese, t } from './i18n.ts';
 import type { TaskNode } from './types.ts';
 import {
+  DAY_PLAN_MINUTES_PER_DAY,
+  DAY_PLAN_SNAP_MINUTES,
   clampMinutes,
   defaultStartForDate,
   minutesToTime,
@@ -32,7 +35,11 @@ export const VIEW_TYPE_TASK_LOOM_DAY = 'task-loom-day-plan';
 const HOUR_HEIGHT = 64;
 const GUTTER_WIDTH = 46;
 const MIN_BLOCK_HEIGHT = 30;
-const DAY_CLICK_STEP_MINUTES = 30;
+const SELECTION_MOVE_TOLERANCE = 5;
+const SELECTION_EDGE_SCROLL = 36;
+const SELECTION_SCROLL_MAX_STEP = 14;
+const TOUCH_SELECTION_HOLD_MS = 380;
+const TOUCH_SELECTION_MOVE_TOLERANCE = 10;
 
 interface DayDragPayload {
   taskId: string;
@@ -41,9 +48,26 @@ interface DayDragPayload {
   offsetMin: number;
 }
 
+interface DayQuickDraft {
+  startMin: number;
+  endMin: number;
+  title: string;
+}
+
 function dayPlanTitle(task: TaskNode): string {
   const title = stripTimePrefix(task.displayText).trim();
   return title || t('（未命名任务）', '(Untitled task)');
+}
+
+function formatDurationLabel(minutes: number): string {
+  const value = Math.max(1, Math.round(minutes));
+  if (value < 60) return t(`${value} 分钟`, `${value} min`);
+  if (value % 60 === 0) {
+    const hours = value / 60;
+    return t(`${hours} 小时`, `${hours} h`);
+  }
+  const hours = (value / 60).toFixed(1);
+  return t(`${hours} 小时`, `${hours} h`);
 }
 
 function closestInEvent(event: Event, selector: string): Element | null {
@@ -72,6 +96,9 @@ export class DayPlanView extends ItemView {
   private drag: DayDragPayload | null = null;
   private windowStartMin = 0;
   private windowEndMin = 1440;
+  private quickDraft: DayQuickDraft | null = null;
+  private quickBarEl: HTMLElement | null = null;
+  private quickOutsideHandler: ((event: PointerEvent) => void) | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: TaskLoomPlugin) {
     super(leaf);
@@ -116,6 +143,9 @@ export class DayPlanView extends ItemView {
       window.clearInterval(this.clockTimer);
       this.clockTimer = null;
     }
+    this.removeQuickOutsideListener();
+    this.quickDraft = null;
+    this.quickBarEl = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.rootEl = null;
@@ -134,6 +164,7 @@ export class DayPlanView extends ItemView {
   private handleClockTick(): void {
     const today = todayIso();
     if (this.followToday && today !== this.selectedDate) {
+      this.clearQuickDraft(false);
       this.selectedDate = today;
       this.pendingScroll = 'now';
       this.savedScrollTop = 0;
@@ -145,6 +176,7 @@ export class DayPlanView extends ItemView {
 
   private setDate(iso: string): void {
     if (!isValidIsoDate(iso)) return;
+    this.clearQuickDraft(false);
     const today = todayIso();
     this.selectedDate = iso;
     this.followToday = iso === today;
@@ -158,10 +190,12 @@ export class DayPlanView extends ItemView {
     if (!host) return;
     const today = todayIso();
     if (this.followToday && today !== this.selectedDate) {
+      this.clearQuickDraft(false);
       this.selectedDate = today;
       this.pendingScroll = 'now';
     }
     host.empty();
+    this.quickBarEl = null;
     this.renderGeneration += 1;
     const generation = this.renderGeneration;
 
@@ -197,8 +231,8 @@ export class DayPlanView extends ItemView {
       banner.createDiv({
         cls: 'pl-day-empty-desc',
         text: canUseNativeDrag()
-          ? t('点击任意时段新建任务，或把上方任务拖到时间轴。', 'Click any time slot to create a task, or drag an untimed task here.')
-          : t('点击任意时段新建任务，或点上方任务的时钟按钮安排时间。', 'Tap any time slot to create a task, or tap the clock button on a task above.'),
+          ? t('点击时段或按住拖动选择时间跨度，松开后直接输入任务名称。', 'Click a slot or drag to select a time range, then type a task name.')
+          : t('点击时段新建任务；长按后拖动可选择时间跨度。', 'Tap a slot to create a task; press and hold, then drag to pick a range.'),
       });
     }
 
@@ -221,15 +255,256 @@ export class DayPlanView extends ItemView {
       this.renderBlock(grid, block, layout.windowStartMin);
     }
 
-    grid.addEventListener('click', (event) => {
-      if (closestInEvent(event, '.pl-day-block, .pl-day-drop-line')) return;
-      const minutes = this.minutesAtClientY(grid, event.clientY);
-      const startMin = clampMinutes(
-        snapMinutes(minutes, DAY_CLICK_STEP_MINUTES),
-        0,
-        23 * 60 + 30,
+    const selection = grid.createDiv({ cls: 'pl-day-selection' });
+    const selectionLabel = selection.createSpan({ cls: 'pl-day-selection-label' });
+    const showSelection = (range: DaySelectionRange): void => {
+      const top = ((range.startMin - this.windowStartMin) / 60) * HOUR_HEIGHT;
+      const height = ((range.endMin - range.startMin) / 60) * HOUR_HEIGHT;
+      selection.style.top = `${top}px`;
+      selection.style.height = `${Math.max(12, height)}px`;
+      selectionLabel.textContent = `${minutesToTime(range.startMin)}–${minutesToTime(range.endMin)}`;
+      selection.classList.add('is-active');
+    };
+    const hideSelection = (): void => {
+      selection.classList.remove('is-active');
+      grid.classList.remove('is-selecting');
+    };
+
+    const clampAnchor = (minutes: number): number => clampMinutes(
+      snapMinutes(minutes, DAY_PLAN_SNAP_MINUTES),
+      0,
+      DAY_PLAN_MINUTES_PER_DAY - DAY_PLAN_SNAP_MINUTES,
+    );
+    let suppressClick = false;
+
+    interface GridSelectState {
+      pointerId: number;
+      anchorMin: number;
+      startX: number;
+      startY: number;
+      pointerY: number;
+      moved: boolean;
+    }
+    let selectState: GridSelectState | null = null;
+    let selectFrame: number | null = null;
+
+    const updateSelection = (): void => {
+      if (!selectState) return;
+      showSelection(selectionRangeFromDrag(
+        selectState.anchorMin,
+        this.minutesAtClientY(grid, selectState.pointerY),
+        selectState.moved,
+        settings.dayPlanDefaultMinutes,
+      ));
+    };
+    const stopAutoScroll = (): void => {
+      if (selectFrame !== null) {
+        grid.win.cancelAnimationFrame(selectFrame);
+        selectFrame = null;
+      }
+    };
+    const autoScrollTick = (): void => {
+      selectFrame = null;
+      if (!selectState || !selectState.moved) return;
+      const rect = schedule.getBoundingClientRect();
+      const pointerY = selectState.pointerY;
+      let delta = 0;
+      if (pointerY < rect.top + SELECTION_EDGE_SCROLL) {
+        delta = -Math.ceil((rect.top + SELECTION_EDGE_SCROLL - pointerY) / 2);
+      } else if (pointerY > rect.bottom - SELECTION_EDGE_SCROLL) {
+        delta = Math.ceil((pointerY - (rect.bottom - SELECTION_EDGE_SCROLL)) / 2);
+      }
+      if (delta !== 0) {
+        const before = schedule.scrollTop;
+        schedule.scrollTop = before + Math.max(
+          -SELECTION_SCROLL_MAX_STEP,
+          Math.min(SELECTION_SCROLL_MAX_STEP, delta),
+        );
+        if (schedule.scrollTop !== before) updateSelection();
+      }
+      selectFrame = grid.win.requestAnimationFrame(autoScrollTick);
+    };
+
+    grid.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || event.pointerType === 'touch') return;
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('.pl-day-block, .pl-day-quick, button, input, textarea, select')) return;
+      selectState = {
+        pointerId: event.pointerId,
+        anchorMin: clampAnchor(this.minutesAtClientY(grid, event.clientY)),
+        startX: event.clientX,
+        startY: event.clientY,
+        pointerY: event.clientY,
+        moved: false,
+      };
+      suppressClick = false;
+      hideSelection();
+      try {
+        grid.setPointerCapture(event.pointerId);
+      } catch {
+        // Pointer capture is best-effort across embedded views.
+      }
+      event.preventDefault();
+    });
+    grid.addEventListener('pointermove', (event) => {
+      if (!selectState || selectState.pointerId !== event.pointerId) return;
+      selectState.pointerY = event.clientY;
+      if (!selectState.moved) {
+        const moved = Math.hypot(
+          event.clientX - selectState.startX,
+          event.clientY - selectState.startY,
+        );
+        if (moved < SELECTION_MOVE_TOLERANCE) return;
+        selectState.moved = true;
+        grid.classList.add('is-selecting');
+        selectFrame = grid.win.requestAnimationFrame(autoScrollTick);
+      }
+      updateSelection();
+      event.preventDefault();
+    });
+    const finishSelect = (event: PointerEvent, cancelled: boolean): void => {
+      if (!selectState || selectState.pointerId !== event.pointerId) return;
+      const state = selectState;
+      selectState = null;
+      stopAutoScroll();
+      try {
+        if (grid.hasPointerCapture(event.pointerId)) {
+          grid.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // Ignore capture release errors on cancelled pointers.
+      }
+      hideSelection();
+      if (cancelled) return;
+      suppressClick = true;
+      window.setTimeout(() => {
+        suppressClick = false;
+      }, 0);
+      const range = selectionRangeFromDrag(
+        state.anchorMin,
+        this.minutesAtClientY(grid, event.clientY),
+        state.moved,
+        settings.dayPlanDefaultMinutes,
       );
-      this.plugin.openDayPlanCreateModal(this.selectedDate, minutesToTime(startMin));
+      event.preventDefault();
+      this.openQuickDraft(range.startMin, range.endMin);
+    };
+    grid.addEventListener('pointerup', (event) => finishSelect(event, false));
+    grid.addEventListener('pointercancel', (event) => finishSelect(event, true));
+
+    interface TouchSelectState {
+      identifier: number;
+      timer: number;
+      startX: number;
+      startY: number;
+      anchorMin: number;
+      active: boolean;
+      currentY: number;
+    }
+    let touchSelect: TouchSelectState | null = null;
+    const findTouch = (list: TouchList, id: number): Touch | null => {
+      for (let index = 0; index < list.length; index += 1) {
+        const touch = list.item(index);
+        if (touch && touch.identifier === id) return touch;
+      }
+      return null;
+    };
+    const cancelTouchSelect = (): void => {
+      if (!touchSelect) return;
+      window.clearTimeout(touchSelect.timer);
+      touchSelect = null;
+      hideSelection();
+    };
+    grid.addEventListener('touchstart', (event) => {
+      if (event.touches.length !== 1) {
+        cancelTouchSelect();
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.pl-day-block, .pl-day-quick, button, input, textarea, select')) return;
+      const touch = event.touches[0];
+      if (!touch) return;
+      cancelTouchSelect();
+      const session: TouchSelectState = {
+        identifier: touch.identifier,
+        timer: 0,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        anchorMin: clampAnchor(this.minutesAtClientY(grid, touch.clientY)),
+        active: false,
+        currentY: touch.clientY,
+      };
+      session.timer = window.setTimeout(() => {
+        if (touchSelect !== session) return;
+        session.active = true;
+        grid.classList.add('is-selecting');
+        if (typeof grid.win.navigator.vibrate === 'function') {
+          try {
+            grid.win.navigator.vibrate(8);
+          } catch {
+            // Haptics are optional and unavailable on some touch browsers.
+          }
+        }
+        showSelection(selectionRangeFromDrag(
+          session.anchorMin,
+          session.anchorMin,
+          true,
+          settings.dayPlanDefaultMinutes,
+        ));
+      }, TOUCH_SELECTION_HOLD_MS);
+      touchSelect = session;
+    }, { passive: true });
+    grid.addEventListener('touchmove', (event) => {
+      if (!touchSelect) return;
+      const touch = findTouch(event.touches, touchSelect.identifier);
+      if (!touch) return;
+      if (!touchSelect.active) {
+        const moved = Math.hypot(touch.clientX - touchSelect.startX, touch.clientY - touchSelect.startY);
+        if (moved > TOUCH_SELECTION_MOVE_TOLERANCE) cancelTouchSelect();
+        return;
+      }
+      event.preventDefault();
+      touchSelect.currentY = touch.clientY;
+      showSelection(selectionRangeFromDrag(
+        touchSelect.anchorMin,
+        this.minutesAtClientY(grid, touch.clientY),
+        true,
+        settings.dayPlanDefaultMinutes,
+      ));
+    }, { passive: false });
+    const finishTouchSelect = (event: TouchEvent): void => {
+      if (!touchSelect) return;
+      const session = touchSelect;
+      const touch = findTouch(event.changedTouches, session.identifier);
+      if (!touch) return;
+      const wasActive = session.active;
+      window.clearTimeout(session.timer);
+      touchSelect = null;
+      if (!wasActive) return;
+      event.preventDefault();
+      hideSelection();
+      suppressClick = true;
+      window.setTimeout(() => {
+        suppressClick = false;
+      }, 250);
+      const range = selectionRangeFromDrag(
+        session.anchorMin,
+        this.minutesAtClientY(grid, touch.clientY),
+        true,
+        settings.dayPlanDefaultMinutes,
+      );
+      this.openQuickDraft(range.startMin, range.endMin);
+    };
+    grid.addEventListener('touchend', finishTouchSelect, { passive: false });
+    grid.addEventListener('touchcancel', () => cancelTouchSelect(), { passive: true });
+
+    grid.addEventListener('click', (event) => {
+      if (suppressClick) return;
+      if (closestInEvent(event, '.pl-day-block, .pl-day-quick, .pl-day-drop-line, button, input, textarea, select')) return;
+      const anchor = clampAnchor(this.minutesAtClientY(grid, event.clientY));
+      const range = selectionRangeFromDrag(anchor, anchor, false, settings.dayPlanDefaultMinutes);
+      this.openQuickDraft(range.startMin, range.endMin);
     });
     grid.addEventListener('dragover', (event) => {
       if (!this.drag) return;
@@ -266,8 +541,171 @@ export class DayPlanView extends ItemView {
       if (target) void this.plugin.setTaskTime(task, target.start, target.end);
     });
 
+    if (this.quickDraft) {
+      this.renderQuickCreate(grid, gridHeight);
+    }
+
     this.updateNowLine();
     this.applyPendingScroll(schedule, generation);
+  }
+
+  private openQuickDraft(startMin: number, endMin: number, title = ''): void {
+    this.quickDraft = { startMin, endMin, title };
+    this.attachQuickOutsideListener();
+    this.render();
+  }
+
+  private clearQuickDraft(rerender: boolean): void {
+    this.quickDraft = null;
+    this.quickBarEl?.remove();
+    this.quickBarEl = null;
+    this.removeQuickOutsideListener();
+    if (rerender) this.render();
+  }
+
+  private attachQuickOutsideListener(): void {
+    if (this.quickOutsideHandler) return;
+    const doc = this.contentEl.doc;
+    this.quickOutsideHandler = (event: PointerEvent) => {
+      if (!this.quickDraft) return;
+      if (this.quickBarEl && event.target && this.quickBarEl.contains(event.target as Node)) return;
+      this.clearQuickDraft(false);
+    };
+    doc.addEventListener('pointerdown', this.quickOutsideHandler, true);
+  }
+
+  private removeQuickOutsideListener(): void {
+    if (!this.quickOutsideHandler) return;
+    this.contentEl.doc.removeEventListener('pointerdown', this.quickOutsideHandler, true);
+    this.quickOutsideHandler = null;
+  }
+
+  private renderQuickCreate(grid: HTMLElement, gridHeight: number): void {
+    const draft = this.quickDraft;
+    if (!draft) return;
+    const bar = grid.createDiv({
+      cls: 'pl-day-quick',
+      attr: {
+        role: 'group',
+        'aria-label': t('快速新建任务', 'Quick create task'),
+      },
+    });
+    this.quickBarEl = bar;
+    const top = ((draft.startMin - this.windowStartMin) / 60) * HOUR_HEIGHT;
+    bar.style.top = `${top}px`;
+
+    const head = bar.createDiv({ cls: 'pl-day-quick-head' });
+    head.createSpan({
+      cls: 'pl-day-quick-range',
+      text: `${minutesToTime(draft.startMin)}–${minutesToTime(draft.endMin)}`,
+    });
+    head.createSpan({
+      cls: 'pl-day-quick-duration',
+      text: formatDurationLabel(draft.endMin - draft.startMin),
+    });
+    const actions = head.createDiv({ cls: 'pl-day-quick-actions' });
+    createIconButton(
+      actions,
+      'pencil',
+      t('调整时间 / 完整编辑', 'Adjust time / full editor'),
+      () => this.openQuickDraftModal(),
+      'pl-day-quick-btn',
+    );
+    createIconButton(
+      actions,
+      'x',
+      t('取消（Esc）', 'Cancel (Esc)'),
+      () => this.clearQuickDraft(true),
+      'pl-day-quick-btn',
+    );
+
+    const row = bar.createDiv({ cls: 'pl-day-quick-row' });
+    const input = row.createEl('input', {
+      cls: 'pl-day-quick-input',
+      attr: {
+        type: 'text',
+        placeholder: t('任务名称，回车创建…', 'Task name, Enter to create…'),
+        'aria-label': t('任务名称', 'Task title'),
+        autocomplete: 'off',
+        spellcheck: 'false',
+      },
+    });
+    input.value = draft.title;
+    input.addEventListener('input', () => {
+      if (this.quickDraft) this.quickDraft.title = input.value;
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.submitQuickDraft(input.value);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.clearQuickDraft(true);
+      }
+    });
+    createIconButton(
+      row,
+      'check',
+      t('创建任务（Enter）', 'Create task (Enter)'),
+      () => this.submitQuickDraft(input.value),
+      'pl-day-quick-btn is-primary',
+    );
+
+    const measured = bar.offsetHeight || 84;
+    const maxTop = Math.max(0, gridHeight - measured - 4);
+    bar.style.top = `${Math.max(0, Math.min(top, maxTop))}px`;
+
+    window.setTimeout(() => {
+      if (!input.isConnected || !this.quickDraft || this.quickBarEl !== bar) return;
+      input.focus();
+      const cursor = input.value.length;
+      try {
+        input.setSelectionRange(cursor, cursor);
+      } catch {
+        // Ignore selection errors in embedded views.
+      }
+    }, 0);
+  }
+
+  private openQuickDraftModal(): void {
+    const draft = this.quickDraft;
+    if (!draft) return;
+    const input = this.quickBarEl?.querySelector<HTMLInputElement>('.pl-day-quick-input');
+    const title = (input?.value ?? draft.title).trim();
+    const date = this.selectedDate;
+    this.clearQuickDraft(false);
+    this.render();
+    this.plugin.openDayPlanCreateModal(date, minutesToTime(draft.startMin), {
+      title,
+      end: minutesToTime(draft.endMin),
+    });
+  }
+
+  private submitQuickDraft(rawTitle: string): void {
+    const draft = this.quickDraft;
+    if (!draft) return;
+    const title = rawTitle.trim();
+    if (!title) {
+      new Notice(t('请输入任务名称。', 'Enter a task title.'));
+      this.quickBarEl?.querySelector<HTMLInputElement>('.pl-day-quick-input')?.focus();
+      return;
+    }
+    const date = this.selectedDate;
+    const start = minutesToTime(draft.startMin);
+    const end = minutesToTime(draft.endMin);
+    this.clearQuickDraft(false);
+    this.render();
+    void (async () => {
+      const ok = await this.plugin.createDayPlanTask(date, title, start, end);
+      if (ok) return;
+      if (this.selectedDate !== date || this.quickDraft) return;
+      this.quickDraft = { startMin: draft.startMin, endMin: draft.endMin, title };
+      this.attachQuickOutsideListener();
+      this.render();
+    })();
   }
 
   private renderHeader(

@@ -9,6 +9,7 @@ import {
   moveTimeTarget,
   placeTimeTarget,
   resizeTimeTarget,
+  selectionRangeFromDrag,
   sortUntimedDayTasks,
 } from '../src/day-plan.ts';
 import type { TaskNode } from '../src/types.ts';
@@ -187,5 +188,47 @@ test('derives the default create range from the date and current time', () => {
   assert.deepEqual(defaultTimeRange('2027-01-01', '2026-12-31', 60, now), {
     start: '09:00',
     end: '10:00',
+  });
+});
+
+test('selectionRangeFromDrag uses the default duration for a click', () => {
+  assert.deepEqual(selectionRangeFromDrag(9 * 60 + 7, 9 * 60 + 7, false, 30), {
+    startMin: 9 * 60,
+    endMin: 9 * 60 + 30,
+  });
+  assert.deepEqual(selectionRangeFromDrag(14 * 60 + 40, 14 * 60 + 40, false, 45), {
+    startMin: 14 * 60 + 45,
+    endMin: 15 * 60 + 30,
+  });
+  assert.deepEqual(selectionRangeFromDrag(23 * 60 + 40, 23 * 60 + 40, false, 45), {
+    startMin: 23 * 60 + 15,
+    endMin: 24 * 60,
+  });
+});
+
+test('selectionRangeFromDrag selects a snapped span in either direction', () => {
+  assert.deepEqual(selectionRangeFromDrag(9 * 60, 10 * 60 + 32, true, 30), {
+    startMin: 9 * 60,
+    endMin: 10 * 60 + 30,
+  });
+  assert.deepEqual(selectionRangeFromDrag(10 * 60 + 5, 9 * 60 + 20, true, 30), {
+    startMin: 9 * 60 + 15,
+    endMin: 10 * 60,
+  });
+  assert.deepEqual(selectionRangeFromDrag(9 * 60, 9 * 60 + 5, true, 30), {
+    startMin: 9 * 60,
+    endMin: 9 * 60 + 30,
+  });
+  assert.deepEqual(selectionRangeFromDrag(9 * 60 + 30, 9 * 60 + 16, true, 30), {
+    startMin: 9 * 60 + 15,
+    endMin: 9 * 60 + 30,
+  });
+  assert.deepEqual(selectionRangeFromDrag(23 * 60 + 55, 24 * 60, true, 30), {
+    startMin: 23 * 60 + 45,
+    endMin: 24 * 60,
+  });
+  assert.deepEqual(selectionRangeFromDrag(0, 9, true, 30), {
+    startMin: 0,
+    endMin: 15,
   });
 });

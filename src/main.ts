@@ -267,13 +267,19 @@ export default class TaskLoomPlugin extends Plugin {
     }).open();
   }
 
-  openDayPlanCreateModal(date: string, initialStart?: string): void {
+  openDayPlanCreateModal(
+    date: string,
+    initialStart?: string,
+    prefill?: { title?: string; end?: string },
+  ): void {
     const fallback = defaultTimeRange(date, todayIso(), this.settings.dayPlanDefaultMinutes);
     const start = normalizeTimeText(initialStart ?? '') ?? fallback.start;
-    const end = endTimeFor(start, this.settings.dayPlanDefaultMinutes);
+    const end = normalizeEndTimeText(prefill?.end ?? '')
+      ?? endTimeFor(start, this.settings.dayPlanDefaultMinutes);
     new DayPlanTaskModal(this.app, {
       date,
       mode: 'create',
+      initialTitle: prefill?.title ?? '',
       initialStart: start,
       initialEnd: end,
       defaultMinutes: this.settings.dayPlanDefaultMinutes,

@@ -6737,6 +6737,165 @@ body.is-mobile .pl-calendar-layout {
   cursor: pointer;
 }
 
+.pl-day-grid.is-selecting {
+  cursor: ns-resize;
+  user-select: none;
+}
+
+.pl-day-selection {
+  position: absolute;
+  left: calc(var(--pl-day-gutter) + 1px);
+  right: 2px;
+  z-index: 3;
+  display: none;
+  border: 1.5px solid var(--interactive-accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 24%, transparent);
+  pointer-events: none;
+}
+
+.pl-day-selection.is-active {
+  display: block;
+}
+
+.pl-day-selection-label {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent, #fff);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.pl-day-quick {
+  position: absolute;
+  left: calc(var(--pl-day-gutter) + 1px);
+  right: 2px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 6px 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 55%, var(--pl-border-soft));
+  border-radius: 8px;
+  background: var(--background-primary);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.pl-day-quick-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pl-day-quick-range {
+  color: var(--text-normal);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pl-day-quick-duration {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-day-quick-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
+}
+
+.pl-root .pl-day-quick button.pl-day-quick-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.pl-root .pl-day-quick button.pl-day-quick-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.pl-root .pl-day-quick button.pl-day-quick-btn.is-primary {
+  color: var(--interactive-accent);
+}
+
+.pl-root .pl-day-quick button.pl-day-quick-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pl-day-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 0 0 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-secondary));
+}
+
+.pl-day-quick-row:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 48%, transparent);
+}
+
+.pl-root input.pl-day-quick-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 30px;
+  margin: 0;
+  padding: 0 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 30px;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.pl-root input.pl-day-quick-input:focus {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.pl-root input.pl-day-quick-input::placeholder {
+  color: var(--text-faint);
+}
+
 .pl-day-hour-label {
   position: absolute;
   left: 0;
@@ -6997,6 +7156,29 @@ body.is-mobile .pl-calendar-layout {
     width: 22px;
     height: 22px;
     opacity: 0.75;
+  }
+
+  .pl-root .pl-day-action-btn {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+  }
+
+  .pl-root input.pl-day-quick-input {
+    height: 40px;
+    font-size: 16px;
+    line-height: 40px;
+  }
+
+  .pl-root .pl-day-quick button.pl-day-quick-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+  }
+
+  .pl-root .pl-day-quick button.pl-day-quick-btn svg {
+    width: 16px;
+    height: 16px;
   }
 
   .pl-root .pl-day-untimed-time,

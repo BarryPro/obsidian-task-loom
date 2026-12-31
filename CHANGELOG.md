@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16.0 — 2026-12-31
+
+- Dragging on an empty time slot in the **Day plan** timeline now selects a time range instead of opening the time modal on release. The selection highlights live with a `HH:MM–HH:MM` label and snaps to 15-minute steps; dragging up or down both work, the minimum duration is 15 minutes, and dragging near the top or bottom edge auto-scrolls the timeline.
+- Releasing a drag opens an inline quick-create bar right at the selection: the time range and duration are shown, the task-name input is focused, `Enter` / `✓` creates `- [ ] HH:MM–HH:MM Title` in that day's daily note, and `Esc` / `×` / clicking outside cancels without writing. The pencil button opens the full time modal prefilled with the typed title and selected start / end times.
+- A plain click on an empty slot now opens the same inline quick-create bar with the configured default duration instead of jumping straight to the modal, matching the calendar's inline-create flow. Empty titles keep the bar open and do not write.
+- Touch devices: tap an empty slot to open the inline bar (16px input, larger buttons); press and hold for about 0.4 seconds and drag to select a time range, with touch scrolling still working when moving before the hold completes.
+- Fixed the Day plan header action buttons growing past the right edge on narrow touch panes because the shared touch icon flex-basis overrode their compact size.
+
 ## 1.15.0 — 2026-12-31
 
 - Added a sidebar **Day plan** view with an hourly timeline for one day. Open it from the clock button in the Task Loom header, the `Task Loom day plan` ribbon icon, or the command `Task Loom: Open day plan (sidebar)`. Switch days with previous / next / Today; today's view auto-scrolls to the current time and shows a red current-time line.

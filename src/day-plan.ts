@@ -178,6 +178,54 @@ export function defaultTimeRange(
   return { start, end: endTimeFor(start, defaultMinutes) };
 }
 
+export interface DaySelectionRange {
+  startMin: number;
+  endMin: number;
+}
+
+/**
+ * Turn a pointer position on the day timeline into a task time range.
+ * A plain click uses the default duration; dragging selects the span between
+ * the anchor and the pointer (in either direction), snapped to 15 minutes.
+ */
+export function selectionRangeFromDrag(
+  anchorMinutes: number,
+  pointerMinutes: number,
+  dragged: boolean,
+  defaultMinutes: number,
+): DaySelectionRange {
+  const step = DAY_PLAN_SNAP_MINUTES;
+  const minDuration = DAY_PLAN_MIN_MINUTES;
+  const defaultDuration = Math.max(minDuration, Math.round(defaultMinutes));
+  const anchor = clampMinutes(
+    snapMinutes(anchorMinutes, step),
+    0,
+    DAY_PLAN_MINUTES_PER_DAY - minDuration,
+  );
+  const pointer = clampMinutes(
+    snapMinutes(pointerMinutes, step),
+    0,
+    DAY_PLAN_MINUTES_PER_DAY,
+  );
+  if (!dragged || pointer === anchor) {
+    const start = Math.min(anchor, DAY_PLAN_MINUTES_PER_DAY - defaultDuration);
+    return {
+      startMin: start,
+      endMin: Math.min(DAY_PLAN_MINUTES_PER_DAY, start + defaultDuration),
+    };
+  }
+  if (pointer > anchor) {
+    return {
+      startMin: anchor,
+      endMin: Math.max(pointer, anchor + minDuration),
+    };
+  }
+  return {
+    startMin: Math.max(0, Math.min(pointer, anchor - minDuration)),
+    endMin: anchor,
+  };
+}
+
 export function moveTimeTarget(
   startMin: number,
   endMin: number,
