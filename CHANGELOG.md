@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.2 — 2026-12-31
+
+- Keep the right-click task menu working in vaults that load other community plugins. The handler no longer stops when another plugin has already called `preventDefault()` on the `contextmenu` event; only an active touch long-press drag suppresses the menu.
+
 ## 1.13.1 — 2026-12-31
 
 - Right-click anywhere on a task now opens the same action menu as the `⋯` button at the pointer, in every view: hierarchy requirement and checklist rows, board cards, calendar range bars and single-day chips, timeline rows, and unscheduled backlog rows. Deleting a task is now right-click → `Delete task…` without having to aim for the row-end button, and right-clicking never opens the preview drawer.

@@ -9,7 +9,7 @@ import type {
   TaskNode,
   ThisWeekMode,
 } from '../types.ts';
-import { attachTouchLongPressDrag } from './touch-drag.ts';
+import { attachTouchLongPressDrag, isTouchDragActive } from './touch-drag.ts';
 
 export const ALL_PROJECTS = '__all__';
 export const TASK_MIME = 'application/x-task-loom-task';
@@ -264,7 +264,7 @@ export function attachTaskContextMenu(
   ctx: ViewRenderContext,
 ): void {
   element.addEventListener('contextmenu', (event) => {
-    if (event.defaultPrevented) return;
+    if (isTouchDragActive()) return;
     const target = event.target;
     if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]')) {
       return;

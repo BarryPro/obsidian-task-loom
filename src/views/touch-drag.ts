@@ -73,6 +73,10 @@ interface DragSession {
 
 let currentSession: DragSession | null = null;
 
+export function isTouchDragActive(): boolean {
+  return currentSession !== null && (currentSession.active || currentSession.timer !== null);
+}
+
 export function attachTouchLongPressDrag(
   element: HTMLElement,
   options: TouchDragOptions,
