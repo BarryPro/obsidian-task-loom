@@ -545,6 +545,9 @@ export class TaskLoomView extends ItemView {
       onPick: async (date) => {
         await this.plugin.setTaskDue(task, date);
       },
+      onDelete: () => {
+        this.plugin.confirmDeleteTask(task);
+      },
     }).open();
   }
 
@@ -755,6 +758,16 @@ export class TaskLoomView extends ItemView {
         .setIcon(task.checked ? 'square' : 'check')
         .onClick(() => {
           void this.plugin.toggleTask(task);
+        });
+    });
+    menu.addSeparator();
+    menu.addItem((item) => {
+      item
+        .setTitle(t('删除任务…', 'Delete task…'))
+        .setIcon('trash-2')
+        .setWarning(true)
+        .onClick(() => {
+          this.plugin.confirmDeleteTask(task);
         });
     });
     menu.showAtMouseEvent(event);

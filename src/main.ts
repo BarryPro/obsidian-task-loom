@@ -13,6 +13,7 @@ import type { CapturePayload } from './capture-modal.ts';
 import type { CalendarCreateDestination } from './calendar-create-modal.ts';
 import { dailyNotePathFor, resolveDailyNotesConfig } from './daily-config.ts';
 import { normalizeDailyNotesRange } from './daily.ts';
+import { DeleteTaskModal } from './delete-task-modal.ts';
 import {
   bucketDropDate,
   formatShortDate,
@@ -23,6 +24,7 @@ import {
 import { t } from './i18n.ts';
 import { normalizeOpenFileMode, shouldOpenInDrawer } from './open-mode.ts';
 import type { OpenFileMode } from './open-mode.ts';
+import { descendantTasks, taskMap } from './parser.ts';
 import { TaskStore } from './store.ts';
 import { TaskLoomSettingTab } from './settings.ts';
 import { normalizeTouchDragSetting } from './views/touch-drag.ts';
@@ -37,7 +39,12 @@ import type {
   TaskNode,
 } from './types.ts';
 import { TaskLoomView, VIEW_TYPE_TASK_LOOM } from './view.ts';
-import { rewriteLine, setDueDateInLine, toggleCheckboxInLine } from './writeback.ts';
+import {
+  removeTaskBlock,
+  rewriteLine,
+  setDueDateInLine,
+  toggleCheckboxInLine,
+} from './writeback.ts';
 
 function currentTimeLabel(now: Date = new Date()): string {
   const hours = String(now.getHours()).padStart(2, '0');
@@ -156,6 +163,52 @@ export default class TaskLoomPlugin extends Plugin {
       (line) => setDueDateInLine(line, date),
       t('更新日期失败', 'Could not update date'),
     );
+  }
+
+  confirmDeleteTask(task: TaskNode): void {
+    const all = taskMap(this.store.getTasks());
+    const current = all.get(task.id) ?? task;
+    const descendantCount = descendantTasks(current, all).length;
+    new DeleteTaskModal(this.app, {
+      task: current,
+      descendantCount,
+      onConfirm: () => this.deleteTask(current),
+    }).open();
+  }
+
+  async deleteTask(task: TaskNode): Promise<boolean> {
+    const file = this.app.vault.getAbstractFileByPath(task.filePath);
+    if (!(file instanceof TFile)) {
+      new Notice(t('找不到原笔记，可能已被移动或删除。', 'The source note was moved or deleted.'));
+      return false;
+    }
+    try {
+      let changed = false;
+      await this.app.vault.process(file, (content) => {
+        const next = removeTaskBlock(content, task.line, task.rawLine);
+        if (next === null) {
+          throw new Error('Task line changed or could not be found');
+        }
+        changed = next !== content;
+        return next;
+      });
+      if (changed) {
+        await this.store.rebuild();
+        const title = task.displayText || t('（未命名需求）', '(Untitled requirement)');
+        new Notice(t(`已删除「${title}」`, `Deleted "${title}"`));
+      }
+      return true;
+    } catch (error) {
+      console.error('Task Loom: task deletion failed', error);
+      new Notice(
+        t(
+          '删除失败：任务所在行已变化，请刷新后重试。',
+          'Could not delete the task: the task line changed. Refresh and try again.',
+        ),
+      );
+      void this.store.rebuild();
+      return false;
+    }
   }
 
   async setTasksDue(tasks: TaskNode[], date: string): Promise<boolean> {

@@ -16,6 +16,7 @@ export interface DatePickerOptions {
   task: TaskNode;
   initialDate?: string;
   onPick: (date: string | null) => void | Promise<void>;
+  onDelete?: () => void | Promise<void>;
 }
 
 export class DatePickerModal extends Modal {
@@ -70,6 +71,19 @@ export class DatePickerModal extends Modal {
     }
 
     const actions = contentEl.createDiv({ cls: 'pl-modal-actions' });
+    const { onDelete } = this.options;
+    if (onDelete) {
+      const deleteButton = actions.createEl('button', {
+        cls: 'pl-btn pl-btn-danger',
+        text: t('删除任务', 'Delete task'),
+        attr: { type: 'button' },
+      });
+      deleteButton.addEventListener('click', () => {
+        this.close();
+        void onDelete();
+      });
+    }
+
     const clearButton = actions.createEl('button', {
       cls: 'pl-btn pl-btn-ghost',
       text: t('清除日期', 'Clear date'),

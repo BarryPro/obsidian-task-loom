@@ -361,6 +361,13 @@ function renderChecklistNode(
       text: task.due.slice(5),
     });
   }
+  createIconButton(
+    row,
+    'ellipsis',
+    t('更多操作', 'More actions'),
+    (event) => ctx.actions.openMenu(event, task),
+    'pl-child-more',
+  );
 
   if (children.length > 0 && !collapsed) {
     const subtree = node.createDiv({ cls: 'pl-tree-children' });

@@ -327,26 +327,41 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     if (segment.continuesAfter) classes.push('is-continued-after');
     if (segment.colStart === 0) classes.push('is-week-start');
     if (segment.colEnd === 6) classes.push('is-week-end');
-    const bar = rangeLayer.createEl('button', {
+    const bar = rangeLayer.createDiv({
       cls: classes.join(' '),
       attr: {
-        type: 'button',
         title: rangeTitle,
-        'aria-label': rangeTitle,
         'data-task-id': task.id,
       },
     });
     bar.style.gridRow = String(segment.week + 1);
     bar.style.gridColumn = `${segment.colStart + 1} / ${segment.colEnd + 2}`;
     bar.style.setProperty('--pl-lane', String(segment.lane));
-    bar.createSpan({
+    const rangeLabel = bar.createEl('button', {
       cls: 'pl-cal-range-label',
       text: task.displayText || t('（未命名需求）', '(Untitled requirement)'),
+      attr: {
+        type: 'button',
+        title: rangeTitle,
+        'aria-label': rangeTitle,
+      },
     });
-    bar.addEventListener('click', (event) => {
+    rangeLabel.addEventListener('click', (event) => {
       event.stopPropagation();
       ctx.actions.openDatePicker(task);
     });
+    bar.addEventListener('click', (event) => {
+      if ((event.target as HTMLElement).closest('.pl-cal-range-more')) return;
+      event.stopPropagation();
+      ctx.actions.openDatePicker(task);
+    });
+    createIconButton(
+      bar,
+      'ellipsis',
+      t('更多操作', 'More actions'),
+      (event) => ctx.actions.openMenu(event, task),
+      'pl-cal-range-more',
+    );
   }
 
   const inlineEls: HTMLElement[] = [];

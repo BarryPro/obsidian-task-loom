@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  removeTaskBlock,
   rewriteLine,
   setDueDateInLine,
   toggleCheckboxInLine,
@@ -77,6 +78,73 @@ test('falls back to a unique matching line when line numbers shifted', () => {
       '- [ ] other task',
     ].join('\n'),
   );
+});
+
+test('removes a task line together with its indented checklist subtree', () => {
+  const content = [
+    '## 当前需求',
+    '- [ ] 需求一',
+    '  - [ ] checklist 1',
+    '    - [ ] checklist 1.1',
+    '  - [ ] checklist 2',
+    '- [ ] 需求二 📅 2027-01-02',
+  ].join('\n');
+  assert.equal(
+    removeTaskBlock(content, 1, '- [ ] 需求一'),
+    [
+      '## 当前需求',
+      '- [ ] 需求二 📅 2027-01-02',
+    ].join('\n'),
+  );
+});
+
+test('removes only the selected checklist item and its nested children', () => {
+  const content = [
+    '- [ ] 需求一',
+    '  - [ ] checklist 1',
+    '    - [ ] 子项',
+    '  - [ ] checklist 2',
+  ].join('\n');
+  assert.equal(
+    removeTaskBlock(content, 2, '    - [ ] 子项'),
+    [
+      '- [ ] 需求一',
+      '  - [ ] checklist 1',
+      '  - [ ] checklist 2',
+    ].join('\n'),
+  );
+});
+
+test('removes blank lines inside a deleted subtree but keeps the following separator', () => {
+  const content = [
+    '## 当前需求',
+    '- [ ] 需求一',
+    '',
+    '  - [ ] checklist 1',
+    '',
+    '- [ ] 需求二',
+  ].join('\n');
+  assert.equal(
+    removeTaskBlock(content, 1, '- [ ] 需求一'),
+    ['## 当前需求', '', '- [ ] 需求二'].join('\n'),
+  );
+});
+
+test('removes a task line while preserving CRLF and other daily content', () => {
+  const content = '### Logseq & #Todo\r\n- [ ] 测试 ⏳ 2026-12-31 📅 2027-01-02\r\n- [ ] 另一条\r\n';
+  assert.equal(
+    removeTaskBlock(content, 1, '- [ ] 测试 ⏳ 2026-12-31 📅 2027-01-02'),
+    '### Logseq & #Todo\r\n- [ ] 另一条\r\n',
+  );
+});
+
+test('refuses to delete non-task lines or ambiguous stale lines', () => {
+  assert.equal(removeTaskBlock('just text\nplain line', 0, 'just text'), null);
+  assert.equal(
+    removeTaskBlock('- [ ] same\n- [ ] same', 0, '- [ ] stale'),
+    null,
+  );
+  assert.equal(removeTaskBlock('- [ ] only', 5, '- [ ] only'), '');
 });
 
 test('does not write when the target line cannot be matched uniquely', () => {

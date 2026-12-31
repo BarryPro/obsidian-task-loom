@@ -304,6 +304,13 @@ function renderTimelineRow(
       text: `${progress.done}/${progress.total}`,
     });
   }
+  createIconButton(
+    nameCell,
+    'ellipsis',
+    t('更多操作', 'More actions'),
+    (event) => ctx.actions.openMenu(event, task),
+    'pl-tl-more',
+  );
 
   const daysEl = row.createDiv({ cls: 'pl-tl-days' });
   for (const iso of days) {

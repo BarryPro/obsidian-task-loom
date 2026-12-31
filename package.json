@@ -1,6 +1,6 @@
 {
   "name": "obsidian-task-loom",
-  "version": "1.12.2",
+  "version": "1.13.0",
   "description": "Plan nested checkbox tasks by project in hierarchical list, board, calendar, and timeline views.",
   "main": "main.js",
   "type": "module",

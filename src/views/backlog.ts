@@ -132,4 +132,11 @@ function renderBacklogRow(
     () => ctx.actions.openDatePicker(task),
     'pl-row-schedule',
   );
+  createIconButton(
+    row,
+    'ellipsis',
+    t('更多操作', 'More actions'),
+    (event) => ctx.actions.openMenu(event, task),
+    'pl-row-more',
+  );
 }

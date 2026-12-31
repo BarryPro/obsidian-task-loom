@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.0 — 2026-12-31
+
+- Added task deletion everywhere tasks appear. Every requirement, checklist item, calendar range bar, timeline row and unscheduled backlog row now has a `⋯` menu with a warning-styled `Delete task…` action; the calendar range bar and the date picker modal both expose delete directly so tasks created from the calendar can be removed from the same place.
+- Deleting a requirement removes its whole indented checklist subtree in one write-back to the source note, while deleting a checklist item removes only that line and its nested children. The confirmation dialog shows the task title, source note/section and how many checklist items will be removed together; cancel leaves the note untouched.
+- Added a `removeTaskBlock` writeback helper with unit tests covering nested subtrees, blank lines inside a subtree, CRLF preservation and ambiguous/stale line guards.
+
 ## 1.12.2 — 2026-12-31
 
 - Restyle the calendar inline multi-day task bar so the whole bar reads as the input: it uses the same soft accent fill, flat 4px corners and no border or shadow as task range bars. The text field is transparent with no separate focus ring; focusing the bar adds only a subtle inner outline, and the destination label and action icons are lighter and flatter.

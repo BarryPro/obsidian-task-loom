@@ -815,6 +815,21 @@
   color: var(--interactive-accent);
 }
 
+.pl-root .pl-row-more {
+  flex-basis: 23px;
+  width: 23px;
+  height: 23px;
+  color: var(--text-faint);
+  opacity: 0.68;
+  transition: opacity 100ms ease, color 100ms ease;
+}
+
+.pl-row:hover .pl-row-more,
+.pl-row:focus-within .pl-row-more {
+  opacity: 1;
+  color: var(--text-normal);
+}
+
 /* Chips */
 
 .pl-chip {
@@ -1196,6 +1211,22 @@
   color: var(--text-faint);
   font-size: 9.5px;
   white-space: nowrap;
+}
+
+.pl-root .pl-child-more {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-top: -1px;
+  color: var(--text-faint);
+  opacity: 0.68;
+  transition: opacity 100ms ease, color 100ms ease;
+}
+
+.pl-child:hover .pl-child-more,
+.pl-child:focus-within .pl-child-more {
+  opacity: 1;
+  color: var(--text-normal);
 }
 
 /* Board */
@@ -1731,10 +1762,56 @@
   border-radius: 0;
 }
 
-.pl-cal-range-label {
+.pl-root .pl-cal-range {
+  gap: 2px;
+  padding: 0 2px 0 5px;
+}
+
+.pl-root .pl-cal-range .pl-cal-range-label {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.pl-root .pl-cal-range-more {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  padding: 0;
+  border-radius: 3px;
+  color: inherit;
+  opacity: 0.68;
+  transition: opacity 100ms ease, background 100ms ease;
+}
+
+.pl-root .pl-cal-range-more svg {
+  width: 11px;
+  height: 11px;
+}
+
+.pl-cal-range:hover .pl-cal-range-more,
+.pl-cal-range:focus-within .pl-cal-range-more {
+  opacity: 1;
+}
+
+.pl-root .pl-cal-range-more:hover {
+  background: color-mix(in srgb, var(--text-muted) 14%, transparent);
 }
 
 .pl-root .pl-cal-range.pl-cal-range-draft {
@@ -2421,6 +2498,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pl-root .pl-tl-more {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  color: var(--text-faint);
+  opacity: 0.68;
+  transition: opacity 100ms ease, color 100ms ease;
+}
+
+.pl-tl-row:hover .pl-tl-more,
+.pl-tl-row:focus-within .pl-tl-more {
+  opacity: 1;
+  color: var(--text-normal);
+}
+
 .pl-tl-days {
   position: relative;
   display: grid;
@@ -2717,6 +2810,124 @@
 .pl-date-modal .pl-btn-ghost {
   margin-right: auto;
   background: transparent;
+}
+
+.pl-date-modal .pl-btn-danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-error, #d64545);
+}
+
+.pl-date-modal .pl-btn-danger:hover {
+  background: color-mix(in srgb, var(--text-error, #d64545) 12%, transparent);
+}
+
+/* Delete task modal */
+
+.modal.pl-delete-modal-shell {
+  width: min(420px, calc(100vw - 32px));
+  max-width: 420px;
+}
+
+.pl-delete-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding-right: 28px;
+}
+
+.pl-delete-head-icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-error, #d64545) 14%, transparent);
+  color: var(--text-error, #d64545);
+}
+
+.pl-delete-head h2 {
+  margin: 0;
+  color: var(--text-normal);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.pl-delete-task {
+  margin: 0 0 8px;
+  padding: 9px 11px;
+  overflow: hidden;
+  border: 1px solid var(--pl-border-soft, var(--background-modifier-border));
+  border-radius: 9px;
+  background: var(--pl-surface-2, var(--background-secondary));
+  color: var(--text-normal);
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.pl-delete-meta {
+  margin: 0 0 8px;
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.pl-delete-warning {
+  margin: 0 0 4px;
+  color: var(--text-normal);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pl-delete-hint {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.pl-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pl-delete-modal .pl-btn {
+  padding: 7px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 7px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 12.5px;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.pl-delete-modal .pl-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.pl-delete-modal .pl-btn-danger {
+  border-color: var(--text-error, #d64545);
+  background: var(--text-error, #d64545);
+  color: var(--text-on-accent, #fff);
+}
+
+.pl-delete-modal .pl-btn-danger:hover {
+  background: var(--text-error, #d64545);
+  filter: brightness(1.06);
+}
+
+.pl-delete-modal .pl-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* Calendar create-task modal */
@@ -4365,7 +4576,8 @@
     border-radius: 0;
   }
 
-  .pl-cal-range-label {
+  .pl-root .pl-cal-range .pl-cal-range-label,
+  .pl-root .pl-cal-range-more {
     display: none;
   }
 
@@ -4559,6 +4771,28 @@
     flex-basis: 34px;
     width: 34px;
     height: 34px;
+    opacity: 1;
+  }
+
+  .pl-root .pl-row-more {
+    flex-basis: 34px;
+    width: 34px;
+    height: 34px;
+    opacity: 1;
+  }
+
+  .pl-root .pl-child-more {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+    margin-top: -4px;
+    opacity: 1;
+  }
+
+  .pl-root .pl-tl-more {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
     opacity: 1;
   }
 
@@ -4814,11 +5048,20 @@
     max-width: 460px;
   }
 
+  .modal.pl-delete-modal-shell {
+    width: calc(100vw - 24px);
+    max-width: 420px;
+  }
+
   .pl-capture-modal-shell .pl-capture-modal {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 
   .pl-date-modal-shell .pl-date-modal {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .pl-delete-modal-shell .pl-delete-modal {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 
@@ -4923,6 +5166,12 @@
   }
 
   .pl-date-modal .pl-btn {
+    min-height: 44px;
+    padding: 9px 13px;
+    font-size: 13.5px;
+  }
+
+  .pl-delete-modal .pl-btn {
     min-height: 44px;
     padding: 9px 13px;
     font-size: 13.5px;
@@ -6024,6 +6273,10 @@ body.is-mobile .pl-calendar-layout {
 
 .is-tablet .pl-date-modal button.pl-btn {
   padding: 9px 13px;
+}
+
+.is-tablet .pl-delete-modal button.pl-btn {
+  padding: 7px 12px;
 }
 
 .is-tablet .pl-picker-modal button.pl-picker-btn {

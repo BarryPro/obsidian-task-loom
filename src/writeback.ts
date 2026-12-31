@@ -1,9 +1,10 @@
 import { isValidIsoDate } from './dates.ts';
-import { isValidTaskLine } from './parser.ts';
+import { countIndent, isValidTaskLine } from './parser.ts';
 
 const CHECKBOX_RE = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([^\]])(\])/;
 const DUE_TOKEN_RE = /\s*📅\s*\d{4}-\d{2}-\d{2}/gu;
 const BLOCK_ID_RE = /(\s+\^[A-Za-z0-9-]+)\s*$/;
+const INDENT_RE = /^[ \t]*/;
 
 export function toggleCheckboxInLine(line: string, checked?: boolean): string | null {
   if (!isValidTaskLine(line)) return null;
@@ -37,24 +38,63 @@ export function rewriteLine(
   expectedLine: string,
   updater: (line: string) => string | null,
 ): string | null {
-  if (targetLineIndex < 0) return null;
   const eol = content.includes('\r\n') ? '\r\n' : '\n';
   const lines = content.split(/\r?\n/);
-  let index = targetLineIndex;
+  const index = locateLine(lines, targetLineIndex, expectedLine);
+  if (index < 0) return null;
+  const current = lines[index];
+  if (current === undefined) return null;
+  const next = updater(current);
+  if (next === null) return null;
+  lines[index] = next;
+  return lines.join(eol);
+}
 
+export function removeTaskBlock(
+  content: string,
+  targetLineIndex: number,
+  expectedLine: string,
+): string | null {
+  const eol = content.includes('\r\n') ? '\r\n' : '\n';
+  const lines = content.split(/\r?\n/);
+  const index = locateLine(lines, targetLineIndex, expectedLine);
+  if (index < 0) return null;
+  const target = lines[index];
+  if (target === undefined || !isValidTaskLine(target)) return null;
+
+  const baseIndent = countIndent(INDENT_RE.exec(target)?.[0] ?? '');
+  let lastIncluded = index;
+  let scan = index + 1;
+  while (scan < lines.length) {
+    const line = lines[scan] ?? '';
+    if (line.trim() === '') {
+      scan += 1;
+      continue;
+    }
+    const indent = countIndent(INDENT_RE.exec(line)?.[0] ?? '');
+    if (indent <= baseIndent) break;
+    lastIncluded = scan;
+    scan += 1;
+  }
+
+  return [...lines.slice(0, index), ...lines.slice(lastIncluded + 1)].join(eol);
+}
+
+function locateLine(
+  lines: string[],
+  targetLineIndex: number,
+  expectedLine: string,
+): number {
+  if (targetLineIndex < 0) return -1;
+  let index = targetLineIndex;
   if (lines[index] !== expectedLine) {
     const matches: number[] = [];
     for (let i = 0; i < lines.length; i += 1) {
       if (lines[i] === expectedLine) matches.push(i);
     }
-    if (matches.length !== 1) return null;
+    if (matches.length !== 1) return -1;
     index = matches[0] ?? -1;
   }
-
-  const current = lines[index];
-  if (index < 0 || current === undefined) return null;
-  const next = updater(current);
-  if (next === null) return null;
-  lines[index] = next;
-  return lines.join(eol);
+  if (index < 0 || lines[index] === undefined) return -1;
+  return index;
 }
