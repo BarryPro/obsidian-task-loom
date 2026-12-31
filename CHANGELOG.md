@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.18.1 — 2026-12-31
+
+- Updated the plugin manifest description to include the quadrant matrix, quarter review and year timeline views.
+- Clarified the quadrant marker settings help text: all four quadrant markers (`⏫`, `🔽`, `🔥`, `🧊`) are hidden from task titles.
+
 ## 1.18.0 — 2026-12-31
 
 - Added three new views: **Quadrant** (important / urgent matrix), **Quarter** (quarter summary + quadrant matrix + quarter review), and **Year** (monthly timeline with full-year / first-half / second-half review).

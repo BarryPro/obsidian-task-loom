@@ -276,7 +276,7 @@ export class TaskLoomSettingTab extends PluginSettingTab {
           {
             name: t('四象限标记写法', 'Quadrant marker syntax'),
             desc: t(
-              '在任务行写 ⏫ 表示重要、🔽 表示不重要，🔥 表示紧急、🧊 表示不紧急；⏫/🔥 会自动隐藏，不会出现在任务标题里。删除这些标记即恢复按日期自动判断。',
+              '在任务行写 ⏫ 表示重要、🔽 表示不重要，🔥 表示紧急、🧊 表示不紧急；这些标记会自动隐藏，不会出现在任务标题里。删除这些标记即恢复按日期自动判断。',
               'Add ⏫ for important, 🔽 for not important, 🔥 for urgent, and 🧊 for not urgent. The markers stay out of task titles; remove them to fall back to date-based urgency.',
             ),
             render: (setting) => {
