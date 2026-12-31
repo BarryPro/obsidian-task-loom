@@ -121,8 +121,8 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     attr: {
       type: 'button',
       title: t(
-        '新建任务；也可以直接在日历上拖选多天创建跨天任务',
-        'Create a task, or drag across days on the calendar to create a multi-day task',
+        '新建任务（完整设置）；也可以直接在日历上拖选一天或多天创建任务',
+        'Create a task with full options, or drag one or more days on the calendar',
       ),
     },
   });
@@ -158,7 +158,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
   }
   toolbar.createSpan({
     cls: 'pl-cal-drag-tip',
-    text: t('拖选多天新建跨天任务', 'Drag days to create a multi-day task'),
+    text: t('拖选一天或多天新建任务', 'Drag one or more days to create a task'),
   });
   toolbar.createSpan({
     cls: 'pl-cal-summary',
@@ -209,8 +209,8 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
       role: 'grid',
       'aria-label': formatMonthLabel(calendarMonth, ctx.chinese),
       title: t(
-        '按住鼠标拖过多天可快速新建跨天任务',
-        'Hold and drag across days to create a multi-day task',
+        '按住鼠标拖选一天或多天，可快速新建任务',
+        'Hold and drag across one or more days to create a task',
       ),
     },
   });
@@ -223,6 +223,9 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
   let dragCurrent: string | null = null;
   let dragPointerId: number | null = null;
   let dragCrossedDay = false;
+  let dragMoved = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
   let dragHint: HTMLElement | null = null;
 
   for (let index = 0; index < cells.length; index += 1) {
@@ -256,6 +259,22 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
         text: ctx.chinese ? `${month}月` : `${cell.iso.slice(5, 7)}`,
       });
     }
+    const addDayButton = dayHead.createEl('button', {
+      cls: 'pl-cal-day-add',
+      attr: {
+        type: 'button',
+        title: t('新建当天任务', 'Create a task on this day'),
+        'aria-label': t(
+          `新建 ${formatShortDate(cell.iso)} 的任务`,
+          `Create a task on ${formatShortDate(cell.iso)}`,
+        ),
+      },
+    });
+    setIcon(addDayButton, 'plus');
+    addDayButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      ctx.startInlineCreate(cell.iso, cell.iso);
+    });
 
     const dayTasks = visible
       .filter((task) => taskCoversDay(task, cell.iso) && !isMultiDayRangeTask(task))
@@ -367,6 +386,95 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
   }
 
   const inlineEls: HTMLElement[] = [];
+  const appendInlineControls = (host: HTMLElement, draft: { start: string; end: string; title: string }): void => {
+    const input = host.createEl('input', {
+      cls: 'pl-cal-inline-input',
+      attr: {
+        type: 'text',
+        placeholder: t('任务名…', 'Task name…'),
+        'aria-label': t('任务名称', 'Task title'),
+        autocomplete: 'off',
+        spellcheck: 'false',
+      },
+    });
+    input.value = draft.title;
+    const submit = (): void => {
+      ctx.submitInlineCreate(draft.start, draft.end, input.value);
+    };
+    input.addEventListener('input', () => ctx.updateInlineCreateTitle(input.value));
+    input.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        submit();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        ctx.cancelInlineCreate();
+      }
+    });
+
+    const scope = host.createSpan({
+      cls: 'pl-cal-inline-scope',
+      text: t('日常计划', 'Daily'),
+    });
+    scope.setAttr(
+      'title',
+      t('默认不关联项目，写入开始日期的日报', 'No project; saved to the start date daily note'),
+    );
+
+    const submitButton = host.createEl('button', {
+      cls: 'pl-cal-inline-btn is-primary',
+      attr: {
+        type: 'button',
+        title: t('创建任务（Enter）', 'Create task (Enter)'),
+        'aria-label': t('创建任务', 'Create task'),
+      },
+    });
+    setIcon(submitButton, 'check');
+    submitButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      submit();
+    });
+
+    const editButton = host.createEl('button', {
+      cls: 'pl-cal-inline-btn',
+      attr: {
+        type: 'button',
+        title: t('编辑日期或关联项目', 'Edit dates or link a project'),
+        'aria-label': t('编辑日期或关联项目', 'Edit dates or link a project'),
+      },
+    });
+    setIcon(editButton, 'pencil');
+    editButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      ctx.editInlineCreate(draft.start, draft.end, input.value);
+    });
+
+    const cancelButton = host.createEl('button', {
+      cls: 'pl-cal-inline-btn',
+      attr: {
+        type: 'button',
+        title: t('取消（Esc）', 'Cancel (Esc)'),
+        'aria-label': t('取消', 'Cancel'),
+      },
+    });
+    setIcon(cancelButton, 'x');
+    cancelButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      ctx.cancelInlineCreate();
+    });
+
+    window.setTimeout(() => {
+      if (!input.isConnected || input.getClientRects().length === 0) return;
+      input.focus();
+      const cursor = input.value.length;
+      try {
+        input.setSelectionRange(cursor, cursor);
+      } catch {
+        // Ignore selection errors in embedded views.
+      }
+    }, 0);
+  };
   const renderInlineCreate = (): void => {
     const draft = ctx.inlineCreate;
     if (!draft) return;
@@ -381,11 +489,27 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     }
     const startWeek = Math.floor(startIndex / 7);
     const endWeek = Math.floor(endIndex / 7);
-    let inputEl: HTMLInputElement | null = null;
-    const submit = (): void => {
-      if (!inputEl) return;
-      ctx.submitInlineCreate(draft.start, draft.end, inputEl.value);
-    };
+    const isSingleDay = draft.start === draft.end;
+    if (isSingleDay) {
+      const week = startWeek;
+      const lanes = rangeLayout.lanesByWeek[week] ?? 0;
+      const col = startIndex % 7;
+      const bar = rangeLayer.createDiv({
+        cls: 'pl-cal-range pl-cal-range-inline is-single-day',
+        attr: {
+          title: t(
+            `日常计划 · 不关联项目 · ${formatShortDate(draft.start)}`,
+            `Daily plan · no project · ${formatShortDate(draft.start)}`,
+          ),
+        },
+      });
+      bar.style.gridRow = String(week + 1);
+      bar.style.gridColumn = `${col + 1} / ${col + 2}`;
+      bar.style.setProperty('--pl-lane', String(lanes));
+      inlineEls.push(bar);
+      appendInlineControls(bar, draft);
+      return;
+    }
     for (let week = startWeek; week <= endWeek; week += 1) {
       const lanes = rangeLayout.lanesByWeek[week] ?? 0;
       const colStart = week === startWeek ? startIndex % 7 : 0;
@@ -417,92 +541,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
         }
       }
       if (!isFirst) continue;
-
-      const input = bar.createEl('input', {
-        cls: 'pl-cal-inline-input',
-        attr: {
-          type: 'text',
-          placeholder: t('任务名…', 'Task name…'),
-          'aria-label': t('任务名称', 'Task title'),
-          autocomplete: 'off',
-          spellcheck: 'false',
-        },
-      });
-      input.value = draft.title;
-      inputEl = input;
-      input.addEventListener('input', () => ctx.updateInlineCreateTitle(input.value));
-      input.addEventListener('keydown', (event) => {
-        if (event.isComposing) return;
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          submit();
-        } else if (event.key === 'Escape') {
-          event.preventDefault();
-          ctx.cancelInlineCreate();
-        }
-      });
-
-      const scope = bar.createSpan({
-        cls: 'pl-cal-inline-scope',
-        text: t('日常计划', 'Daily'),
-      });
-      scope.setAttr(
-        'title',
-        t('默认不关联项目，写入开始日期的日报', 'No project; saved to the start date daily note'),
-      );
-
-      const submitButton = bar.createEl('button', {
-        cls: 'pl-cal-inline-btn is-primary',
-        attr: {
-          type: 'button',
-          title: t('创建任务（Enter）', 'Create task (Enter)'),
-          'aria-label': t('创建任务', 'Create task'),
-        },
-      });
-      setIcon(submitButton, 'check');
-      submitButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        submit();
-      });
-
-      const editButton = bar.createEl('button', {
-        cls: 'pl-cal-inline-btn',
-        attr: {
-          type: 'button',
-          title: t('编辑日期或关联项目', 'Edit dates or link a project'),
-          'aria-label': t('编辑日期或关联项目', 'Edit dates or link a project'),
-        },
-      });
-      setIcon(editButton, 'pencil');
-      editButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        ctx.editInlineCreate(draft.start, draft.end, input.value);
-      });
-
-      const cancelButton = bar.createEl('button', {
-        cls: 'pl-cal-inline-btn',
-        attr: {
-          type: 'button',
-          title: t('取消（Esc）', 'Cancel (Esc)'),
-          'aria-label': t('取消', 'Cancel'),
-        },
-      });
-      setIcon(cancelButton, 'x');
-      cancelButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        ctx.cancelInlineCreate();
-      });
-
-      window.setTimeout(() => {
-        if (!input.isConnected) return;
-        input.focus();
-        const cursor = input.value.length;
-        try {
-          input.setSelectionRange(cursor, cursor);
-        } catch {
-          // Ignore selection errors in embedded views.
-        }
-      }, 0);
+      appendInlineControls(bar, draft);
     }
   };
   renderInlineCreate();
@@ -543,7 +582,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
         const draft = rangeLayer.createDiv({
           cls: 'pl-cal-range pl-cal-range-draft',
           text: start === end
-            ? t('拖动选择多天', 'Drag across days')
+            ? t('松开新建当天任务', 'Release to create a task')
             : t('＋ 新建跨天任务', '+ New multi-day task'),
         });
         draft.style.gridRow = String(week + 1);
@@ -562,7 +601,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     if (!dragHint) dragHint = surface.createDiv({ cls: 'pl-cal-drag-hint' });
     const days = Math.abs(diffDays(start, end)) + 1;
     dragHint.textContent = start === end
-      ? t('按住拖动 · 新建跨天任务', 'Drag across days · new multi-day task')
+      ? t('拖过多天新建跨天任务 · 松开新建当天任务', 'Drag across days for multi-day · release for one day')
       : t(
         `＋ 新建跨天任务 · ${formatShortDate(start)} → ${formatShortDate(end)} · ${days} 天`,
         `+ New multi-day task · ${formatShortDate(start)} → ${formatShortDate(end)} · ${days} days`,
@@ -578,6 +617,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     dragCurrent = null;
     dragPointerId = null;
     dragCrossedDay = false;
+    dragMoved = false;
   };
 
   grid.addEventListener('pointerdown', (event) => {
@@ -596,6 +636,9 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     dragCurrent = iso;
     dragPointerId = event.pointerId;
     dragCrossedDay = false;
+    dragMoved = false;
+    dragStartX = event.clientX;
+    dragStartY = event.clientY;
     surface.classList.add('is-range-selecting');
     try {
       grid.setPointerCapture(event.pointerId);
@@ -608,6 +651,11 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
 
   grid.addEventListener('pointermove', (event) => {
     if (dragPointerId !== event.pointerId || !dragAnchor) return;
+    if (!dragMoved
+      && Math.hypot(event.clientX - dragStartX, event.clientY - dragStartY) > 5) {
+      dragMoved = true;
+      updateDragPreview();
+    }
     const target = grid.ownerDocument.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
     const cellEl = target?.closest<HTMLElement>('.pl-cal-day');
     const iso = cellEl?.dataset.date;
@@ -623,6 +671,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     const anchor = dragAnchor;
     const current = dragCurrent;
     const crossed = dragCrossedDay || (anchor !== null && current !== null && anchor !== current);
+    const moved = dragMoved;
     try {
       if (grid.hasPointerCapture(event.pointerId)) {
         grid.releasePointerCapture(event.pointerId);
@@ -636,10 +685,12 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     window.setTimeout(() => {
       suppressClick = false;
     }, 0);
-    if (crossed && current) {
+    if ((crossed || moved) && current) {
       const start = anchor <= current ? anchor : current;
       const end = anchor <= current ? current : anchor;
       ctx.startInlineCreate(start, end);
+    } else if (ctx.registerCalendarDayClick(anchor)) {
+      ctx.startInlineCreate(anchor, anchor);
     } else {
       ctx.selectDate(anchor);
     }
@@ -692,6 +743,20 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     });
     todayButton.addEventListener('click', () => ctx.selectDate(ctx.today));
   }
+  const agendaNewButton = agendaHead.createEl('button', {
+    cls: 'pl-ghost-btn pl-agenda-new',
+    text: t('新建', 'New'),
+    attr: {
+      type: 'button',
+      title: t(
+        `新建 ${formatShortDate(selectedDate)} 的任务`,
+        `Create a task on ${formatShortDate(selectedDate)}`,
+      ),
+    },
+  });
+  agendaNewButton.addEventListener('click', () => {
+    ctx.startInlineCreate(selectedDate, selectedDate);
+  });
   if (unscheduled.length > 0) {
     const agendaAdd = agendaHead.createEl('button', {
       cls: 'pl-ghost-btn pl-agenda-add',
@@ -704,6 +769,16 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     agendaAdd.addEventListener('click', () => {
       ctx.actions.openSchedulePicker(selectedDate, unscheduled);
     });
+  }
+  if (ctx.inlineCreate && ctx.inlineCreate.start === ctx.inlineCreate.end) {
+    const quickAdd = agenda.createDiv({
+      cls: 'pl-cal-quick-add',
+      attr: {
+        role: 'group',
+        'aria-label': t('新建当天任务', 'Create a task on this day'),
+      },
+    });
+    appendInlineControls(quickAdd, ctx.inlineCreate);
   }
   const agendaList = agenda.createDiv({ cls: 'pl-cal-agenda-list' });
   if (selectedTotal === 0) {

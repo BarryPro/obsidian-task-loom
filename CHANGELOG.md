@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.0 — 2026-12-31
+
+- Calendar quick-create now supports single-day tasks. Drag within one day and release, double-click a day, or use the `+` button that appears on hover in the day cell to open the inline task-name bar for that day; `Enter` creates `- [ ] Title 📅 YYYY-MM-DD` in that day's daily note, `Esc` cancels, and the pencil opens the full modal with the date prefilled.
+- Added a `新建` / `New` button to the selected-day agenda header on all layouts (including phones and foldables) that opens the create modal prefilled with that date and the default Daily plan destination.
+- Updated calendar hints and tooltips to describe creating tasks on one or more days.
+
 ## 1.13.2 — 2026-12-31
 
 - Keep the right-click task menu working in vaults that load other community plugins. The handler no longer stops when another plugin has already called `preventDefault()` on the `contextmenu` event; only an active touch long-press drag suppresses the menu.

@@ -52,6 +52,7 @@ export class TaskLoomView extends ItemView {
   private calendarScrollTop = 0;
   private inlineDraft: InlineCreateDraft | null = null;
   private lastCreatedProject: string | null = null;
+  private lastCalendarDayClick: { iso: string; at: number } | null = null;
   private checkRestoredCalendar = true;
   private timelineOffsetWeeks = 0;
   private timelineWeeks = 4;
@@ -474,6 +475,8 @@ export class TaskLoomView extends ItemView {
         if (!isValidIsoDate(start) || !isValidIsoDate(end)) return;
         const rangeStart = start <= end ? start : end;
         const rangeEnd = start <= end ? end : start;
+        this.selectedDate = rangeStart;
+        this.calendarMonth = monthStart(rangeStart);
         this.inlineDraft = { start: rangeStart, end: rangeEnd, title: '' };
         this.render();
       },
@@ -525,6 +528,17 @@ export class TaskLoomView extends ItemView {
         this.inlineDraft = null;
         this.persist();
         this.render();
+      },
+      registerCalendarDayClick: (iso) => {
+        if (!isValidIsoDate(iso)) return false;
+        const now = Date.now();
+        const previous = this.lastCalendarDayClick;
+        if (previous && previous.iso === iso && now - previous.at <= 450) {
+          this.lastCalendarDayClick = null;
+          return true;
+        }
+        this.lastCalendarDayClick = { iso, at: now };
+        return false;
       },
       setCalendarScrollTop: (top) => {
         this.calendarScrollTop = top;

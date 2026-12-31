@@ -63,6 +63,7 @@ export interface ViewRenderContext {
   toggleBacklog(): void;
   setCalendarMonth(monthIso: string): void;
   selectDate(iso: string): void;
+  registerCalendarDayClick(iso: string): boolean;
   setCalendarScrollTop(top: number): void;
   setTimelineOffset(weeks: number): void;
 }
