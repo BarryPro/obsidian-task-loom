@@ -1,0 +1,336 @@
+import { setIcon } from 'obsidian';
+import { formatShortDate } from '../dates.ts';
+import { t } from '../i18n.ts';
+import {
+  compareTasksByDate,
+  completionDate,
+  taskDateRange,
+} from '../period.ts';
+import type { PeriodSummary } from '../period.ts';
+import { DAILY_GROUP, projectDisplayName } from '../types.ts';
+import type { TaskNode } from '../types.ts';
+import {
+  ALL_PROJECTS,
+  attachTaskContextMenu,
+  createCheckButton,
+  createIconButton,
+  createProjectDot,
+  matchesProject,
+} from './context.ts';
+import type { ViewRenderContext } from './context.ts';
+
+export function periodScopedTasks(ctx: ViewRenderContext): TaskNode[] {
+  return ctx.tasks.filter((task) =>
+    matchesProject(task, ctx.projectFilter)
+    && (task.source !== 'daily' || ctx.projectFilter === DAILY_GROUP),
+  );
+}
+
+export function taskRangeLabel(task: TaskNode): string {
+  const range = taskDateRange(task);
+  if (!range) return '';
+  if (range.start === range.end) return formatShortDate(range.end);
+  return `${formatShortDate(range.start)} – ${formatShortDate(range.end)}`;
+}
+
+export function createPeriodDateButton(
+  parent: HTMLElement,
+  task: TaskNode,
+  ctx: ViewRenderContext,
+  fallbackLabel?: string,
+): HTMLButtonElement {
+  const label = fallbackLabel ?? taskRangeLabel(task) ?? '';
+  const classes = ['pl-q-date-btn'];
+  if (!label) classes.push('is-empty');
+  if (!task.checked && task.due && task.due < ctx.today) classes.push('is-overdue');
+  if (!task.checked && task.due === ctx.today) classes.push('is-today');
+  const button = parent.createEl('button', {
+    cls: classes.join(' '),
+    attr: {
+      type: 'button',
+      title: t('安排或修改日期', 'Schedule or change date'),
+      'aria-label': t('安排或修改日期', 'Schedule or change date'),
+    },
+  });
+  const icon = button.createSpan({ cls: 'pl-q-date-icon' });
+  setIcon(icon, 'calendar');
+  button.createSpan({ text: label || t('排期', 'Schedule') });
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    ctx.actions.openDatePicker(task);
+  });
+  return button;
+}
+
+export function renderPeriodSummary(
+  host: HTMLElement,
+  summary: PeriodSummary,
+  ctx: ViewRenderContext,
+): void {
+  const total = summary.done.length + summary.open.length;
+  const rate = summary.completionRate;
+  const cards = [
+    {
+      key: 'done',
+      label: t('已完成', 'Done'),
+      value: String(summary.done.length),
+      sub: t('周期内完成', 'Completed in period'),
+      tone: summary.done.length > 0 ? 'is-good' : '',
+    },
+    {
+      key: 'open',
+      label: t('进行中', 'Open'),
+      value: String(summary.open.length),
+      sub: t('排期在本周期', 'Scheduled in period'),
+      tone: '',
+    },
+    {
+      key: 'rate',
+      label: t('完成率', 'Completion'),
+      value: rate === null ? '—' : `${Math.round(rate * 100)}%`,
+      sub: `${summary.done.length}/${total}`,
+      tone: '',
+    },
+    {
+      key: 'overdue',
+      label: t('逾期', 'Overdue'),
+      value: String(summary.overdue.length),
+      sub: t('仍未完成', 'Still open'),
+      tone: summary.overdue.length > 0 ? 'is-warn' : '',
+    },
+    {
+      key: 'unscheduled',
+      label: t('未排期', 'Unscheduled'),
+      value: String(summary.unscheduled.length),
+      sub: t('还没有日期', 'No date yet'),
+      tone: '',
+    },
+  ];
+  const grid = host.createDiv({ cls: 'pl-summary-grid' });
+  for (const card of cards) {
+    const el = grid.createDiv({
+      cls: `pl-summary-card pl-summary-${card.key} ${card.tone}`.trim(),
+      attr: { 'data-summary': card.key },
+    });
+    el.createSpan({ cls: 'pl-summary-value', text: card.value });
+    el.createSpan({ cls: 'pl-summary-label', text: card.label });
+    el.createSpan({ cls: 'pl-summary-sub', text: card.sub });
+  }
+}
+
+interface TaskRowOptions {
+  showProject?: boolean;
+  dateLabel?: string;
+  hideDate?: boolean;
+  checked?: boolean;
+}
+
+function renderTaskRow(
+  parent: HTMLElement,
+  task: TaskNode,
+  ctx: ViewRenderContext,
+  options: TaskRowOptions = {},
+): HTMLElement {
+  const titleText = task.displayText || t('（未命名需求）', '(Untitled requirement)');
+  const row = parent.createDiv({
+    cls: `pl-period-row${task.checked ? ' is-done' : ''}`,
+    attr: { 'data-task-id': task.id },
+  });
+  attachTaskContextMenu(row, task, ctx);
+
+  createCheckButton(
+    row,
+    task.checked,
+    task.checked ? t('标记为未完成', 'Mark incomplete') : t('标记为完成', 'Mark complete'),
+    () => ctx.actions.toggleTask(task),
+    'pl-check-sm',
+  );
+
+  if (options.showProject) {
+    createProjectDot(row, task.project, 'pl-period-project-dot');
+  }
+
+  const title = row.createEl('button', {
+    cls: 'pl-period-row-title',
+    text: titleText,
+    attr: { type: 'button', title: titleText },
+  });
+  title.addEventListener('click', (event) => {
+    event.stopPropagation();
+    ctx.actions.openTask(task, event);
+  });
+
+  if (options.showProject) {
+    row.createSpan({
+      cls: 'pl-period-row-project',
+      text: projectDisplayName(task.project, ctx.chinese),
+    });
+  }
+
+  if (!options.hideDate) {
+    if (options.dateLabel) {
+      row.createSpan({ cls: 'pl-period-row-date', text: options.dateLabel });
+    } else {
+      createPeriodDateButton(row, task, ctx);
+    }
+  }
+
+  createIconButton(
+    row,
+    'ellipsis',
+    t('更多操作', 'More actions'),
+    (event) => ctx.actions.openMenu(event, task),
+    'pl-period-row-more',
+  );
+  return row;
+}
+
+function orderProjects(projects: string[], ctx: ViewRenderContext): string[] {
+  const ordered: string[] = [];
+  for (const project of ctx.projects) {
+    if (projects.includes(project.name)) ordered.push(project.name);
+  }
+  for (const name of projects) {
+    if (!ordered.includes(name)) ordered.push(name);
+  }
+  return ordered;
+}
+
+export function renderReviewPanel(
+  host: HTMLElement,
+  summary: PeriodSummary,
+  ctx: ViewRenderContext,
+  title?: string,
+): void {
+  const panel = host.createEl('section', { cls: 'pl-review' });
+  const head = panel.createDiv({ cls: 'pl-review-head' });
+  const titleWrap = head.createDiv({ cls: 'pl-review-title-wrap' });
+  const icon = titleWrap.createSpan({ cls: 'pl-review-icon' });
+  setIcon(icon, 'history');
+  titleWrap.createSpan({
+    cls: 'pl-review-title',
+    text: title ?? t('本周期回顾', 'Period review'),
+  });
+  head.createSpan({
+    cls: 'pl-review-badge',
+    text: t(`已完成 ${summary.done.length}`, `${summary.done.length} done`),
+  });
+  if (summary.completionRate !== null) {
+    head.createSpan({
+      cls: 'pl-review-rate',
+      text: `${Math.round(summary.completionRate * 100)}%`,
+    });
+  }
+  panel.createDiv({
+    cls: 'pl-review-note',
+    text: t(
+      '已完成按 ✅ 完成日期统计；未写 ✅ 的按 📅 / ⏳ 日期归入周期。未标日期的已完成单独列出，不计入周期统计。',
+      'Completed tasks use ✅ completion dates; without ✅ they fall back to 📅 / ⏳ dates. Undated completed tasks are listed separately and excluded from period totals.',
+    ),
+  });
+
+  if (summary.done.length === 0) {
+    panel.createDiv({
+      cls: 'pl-review-empty',
+      text: t('本周期暂无有日期的已完成任务。', 'No dated completed tasks in this period.'),
+    });
+  } else {
+    const list = panel.createDiv({ cls: 'pl-review-list' });
+    const byProject = new Map<string, TaskNode[]>();
+    for (const task of summary.done) {
+      const entries = byProject.get(task.project) ?? [];
+      entries.push(task);
+      byProject.set(task.project, entries);
+    }
+    const showGroups = ctx.projectFilter === ALL_PROJECTS && byProject.size > 1;
+    for (const project of orderProjects([...byProject.keys()], ctx)) {
+      const tasks = (byProject.get(project) ?? []).slice().sort((a, b) => {
+        const aDate = completionDate(a) ?? '';
+        const bDate = completionDate(b) ?? '';
+        return bDate.localeCompare(aDate) || a.line - b.line;
+      });
+      const group = list.createDiv({ cls: 'pl-review-group' });
+      if (showGroups) {
+        const groupHead = group.createDiv({ cls: 'pl-review-group-head' });
+        createProjectDot(groupHead, project);
+        groupHead.createSpan({
+          cls: 'pl-review-group-name',
+          text: projectDisplayName(project, ctx.chinese),
+        });
+        groupHead.createSpan({
+          cls: 'pl-review-group-count',
+          text: String(tasks.length),
+        });
+      }
+      for (const task of tasks) {
+        const date = completionDate(task);
+        renderTaskRow(group, task, ctx, {
+          showProject: !showGroups && ctx.projectFilter === ALL_PROJECTS,
+          dateLabel: date ? formatShortDate(date) : undefined,
+        });
+      }
+    }
+  }
+
+  if (summary.completedUndated.length > 0) {
+    const details = panel.createEl('details', {
+      cls: 'pl-review-undated',
+      attr: { 'data-review': 'undated' },
+    });
+    if (summary.done.length === 0) details.open = true;
+    const summaryEl = details.createEl('summary', { cls: 'pl-review-undated-summary' });
+    summaryEl.createSpan({
+      text: t(
+        `未标注日期的已完成 · ${summary.completedUndated.length}`,
+        `Undated completed · ${summary.completedUndated.length}`,
+      ),
+    });
+    summaryEl.createSpan({
+      cls: 'pl-review-undated-hint',
+      text: t('不计入周期统计', 'Excluded from period totals'),
+    });
+    const list = details.createDiv({ cls: 'pl-review-list' });
+    const tasks = summary.completedUndated
+      .filter((task) => matchesProject(task, ctx.projectFilter))
+      .slice()
+      .sort((a, b) =>
+        a.project.localeCompare(b.project, 'zh-CN') || a.line - b.line);
+    for (const task of tasks) {
+      renderTaskRow(list, task, ctx, {
+        showProject: ctx.projectFilter === ALL_PROJECTS,
+        hideDate: true,
+      });
+    }
+  }
+}
+
+export function renderUnscheduledPanel(
+  host: HTMLElement,
+  tasks: TaskNode[],
+  ctx: ViewRenderContext,
+): void {
+  if (tasks.length === 0) return;
+  const details = host.createEl('details', {
+    cls: 'pl-unscheduled',
+    attr: { 'data-unscheduled': 'true' },
+  });
+  const summary = details.createEl('summary', { cls: 'pl-unscheduled-summary' });
+  summary.createSpan({
+    text: t(`未排期需求 · ${tasks.length}`, `Unscheduled · ${tasks.length}`),
+  });
+  summary.createSpan({
+    cls: 'pl-unscheduled-hint',
+    text: t('展开后可安排日期', 'Expand to schedule'),
+  });
+  const list = details.createDiv({ cls: 'pl-unscheduled-list' });
+  const sorted = tasks
+    .filter((task) => matchesProject(task, ctx.projectFilter))
+    .slice()
+    .sort((a, b) =>
+      a.project.localeCompare(b.project, 'zh-CN') || compareTasksByDate(a, b));
+  for (const task of sorted) {
+    renderTaskRow(list, task, ctx, {
+      showProject: ctx.projectFilter === ALL_PROJECTS,
+    });
+  }
+}

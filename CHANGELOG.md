@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.18.0 — 2026-12-31
+
+- Added three new views: **Quadrant** (important / urgent matrix), **Quarter** (quarter summary + quadrant matrix + quarter review), and **Year** (monthly timeline with full-year / first-half / second-half review).
+- Quadrant classification: requirements count as important by default; overdue or due within the configurable urgent window (3 / 7 / 14 days, default 7) count as urgent, and undated tasks are not urgent. Drag cards between quadrants or use the `⋯` menu to classify; minimal markers `⏫` / `🔽` (important / not important) and `🔥` / `🧊` (urgent / not urgent) are written to the original line before any date markers and hidden from task titles. “Reset quadrant to automatic” removes the markers. Touch users can long-press and drag cards between quadrants.
+- Quarter view navigates between previous / next / current quarter, shows summary cards (done, open, completion rate, overdue, unscheduled), a quarter quadrant for in-quarter, overdue and unscheduled requirements, and a quarter review panel grouped by project.
+- Year view shows a 12-month (or 6-month half-year) horizontal timeline on wide panes and a vertical month-by-month timeline on phones / foldables, with project grouping, range bars, single-day markers and click-to-reschedule. Summary cards and review cover the full year, first half and second half.
+- Review panels use `✅ YYYY-MM-DD` as the completion date and fall back to `📅` / `⏳` dates; completed requirements without either date are listed separately and excluded from period totals. The parser now reads and hides `✅` completion dates and quadrant markers.
+- Period views focus on project requirements by default; choosing the `日报与 Thino` project filter includes daily / Thino tasks. Added the seven-view header layout for desktop, tablet, foldable and phone widths without horizontal overflow.
+- Added README screenshots for the quadrant matrix, quarter view and year timeline, and added the **Quadrant & review** settings group with the urgent window option and marker syntax help.
+
 ## 1.17.0 — 2026-12-31
 
 - Replaced the whole-hour timeline start / end numbers with configurable **daily active hours** in `HH:MM` format. The default is now **08:00–24:00**, so the day plan no longer opens with eight empty early-morning hours; the end time `00:00` or `0:00` is treated as midnight `24:00`.

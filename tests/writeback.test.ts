@@ -1,12 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  clearQuadrantInLine,
   removeTaskBlock,
   rewriteLine,
+  setQuadrantInLine,
   setDueDateInLine,
   setTimeInLine,
   toggleCheckboxInLine,
 } from '../src/writeback.ts';
+
+test('quadrant writeback only touches task lines and keeps dates intact', () => {
+  assert.equal(
+    setQuadrantInLine('- [ ] 写周报 📅 2026-12-31', 'q3', false),
+    '- [ ] 写周报 🔽 🔥 📅 2026-12-31',
+  );
+  assert.equal(setQuadrantInLine('not a task', 'q1', false), null);
+  assert.equal(
+    clearQuadrantInLine('- [ ] 写周报 🔽 🔥 📅 2026-12-31'),
+    '- [ ] 写周报 📅 2026-12-31',
+  );
+  assert.equal(clearQuadrantInLine('not a task'), null);
+});
 
 test('toggles an open checkbox to checked and back', () => {
   const open = '- [ ] 需求一 #需求';

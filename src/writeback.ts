@@ -1,6 +1,11 @@
 import { isValidIsoDate } from './dates.ts';
 import { countIndent, isValidTaskLine } from './parser.ts';
 import {
+  applyQuadrantToLine,
+  removeQuadrantFromLine,
+} from './quadrant.ts';
+import type { QuadrantId } from './quadrant.ts';
+import {
   formatTimeToken,
   normalizeEndTimeText,
   normalizeTimeText,
@@ -70,6 +75,20 @@ export function setTimeInLine(
 
   const token = formatTimeToken(normalizedStart, normalizedEnd);
   return rest ? `${head} ${token} ${rest}` : `${head} ${token}`;
+}
+
+export function setQuadrantInLine(
+  line: string,
+  quadrant: QuadrantId,
+  defaultUrgent: boolean,
+): string | null {
+  if (!isValidTaskLine(line)) return null;
+  return applyQuadrantToLine(line, quadrant, defaultUrgent);
+}
+
+export function clearQuadrantInLine(line: string): string | null {
+  if (!isValidTaskLine(line)) return null;
+  return removeQuadrantFromLine(line);
 }
 
 export function rewriteLine(

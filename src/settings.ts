@@ -12,6 +12,7 @@ import { normalizeDailyNotesRange } from './daily.ts';
 import { normalizeThisWeekMode } from './dates.ts';
 import { isChinese, t } from './i18n.ts';
 import { normalizeOpenFileMode } from './open-mode.ts';
+import { normalizeQuadrantUrgentDays } from './quadrant.ts';
 import {
   parseDayPlanActiveEnd,
   parseDayPlanActiveStart,
@@ -254,6 +255,46 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
+        heading: t('四象限与回顾', 'Quadrant & review'),
+        items: [
+          {
+            name: t('紧急判定窗口', 'Urgent window'),
+            desc: t(
+              '逾期或在这个天数内到期的需求自动归为「紧急」。没有日期的任务默认不紧急；需求默认算「重要」。拖拽卡片或使用任务菜单分类时，会把 ⏫/🔽 与 🔥/🧊 标记写回原行。',
+              'Requirements that are overdue or due within this many days count as urgent. Undated tasks are not urgent by default; requirements are important by default. Dragging cards or using the task menu writes ⏫/🔽 and 🔥/🧊 markers back to the original line.',
+            ),
+            control: {
+              type: 'dropdown',
+              key: 'quadrantUrgentDays',
+              options: {
+                '3': t('3 天内（含今天）', 'Within 3 days'),
+                '7': t('7 天内（默认）', 'Within 7 days (default)'),
+                '14': t('14 天内', 'Within 14 days'),
+              },
+            },
+          },
+          {
+            name: t('四象限标记写法', 'Quadrant marker syntax'),
+            desc: t(
+              '在任务行写 ⏫ 表示重要、🔽 表示不重要，🔥 表示紧急、🧊 表示不紧急；⏫/🔥 会自动隐藏，不会出现在任务标题里。删除这些标记即恢复按日期自动判断。',
+              'Add ⏫ for important, 🔽 for not important, 🔥 for urgent, and 🧊 for not urgent. The markers stay out of task titles; remove them to fall back to date-based urgency.',
+            ),
+            render: (setting) => {
+              setting.setClass('pl-setting-help');
+              setting.descEl.createEl('pre', {
+                cls: 'pl-syntax-example',
+                text: [
+                  '- [ ] 紧急且重要 🔥 📅 2026-12-31',
+                  '- [ ] 重要但不急 ⏫ 🧊',
+                  '- [ ] 低优先且紧急 🔽 🔥',
+                ].join('\n'),
+              });
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
         heading: t('打开笔记', 'Opening notes'),
         items: [
           {
@@ -381,8 +422,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
           {
             name: t('恢复默认设置', 'Restore defaults'),
             desc: t(
-              '恢复默认目录、排除列表、扫描模式、日报与 Thino、每日活跃时间、触屏交互、本周分界与看板列名。不会修改任何笔记。',
-              'Restore the default folders, exclusions, scope, daily/Thino options, daily active hours, touch interaction, week boundary, and board labels. Notes are untouched.',
+              '恢复默认目录、排除列表、扫描模式、日报与 Thino、每日活跃时间、四象限判定、触屏交互、本周分界与看板列名。不会修改任何笔记。',
+              'Restore the default folders, exclusions, scope, daily/Thino options, daily active hours, quadrant window, touch interaction, week boundary, and board labels. Notes are untouched.',
             ),
             render: (setting) => {
               setting.addButton((button) => {
@@ -430,6 +471,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
         return this.plugin.settings.dayPlanActiveEnd;
       case 'dayPlanDefaultMinutes':
         return String(this.plugin.settings.dayPlanDefaultMinutes);
+      case 'quadrantUrgentDays':
+        return String(this.plugin.settings.quadrantUrgentDays);
       default:
         if (key.startsWith(BOARD_LABEL_KEY_PREFIX)) {
           const bucket = key.slice(BOARD_LABEL_KEY_PREFIX.length);
@@ -532,6 +575,11 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       case 'dayPlanDefaultMinutes':
         await this.plugin.updateSettings({
           dayPlanDefaultMinutes: normalizeDayPlanDefaultMinutes(value),
+        });
+        break;
+      case 'quadrantUrgentDays':
+        await this.plugin.updateSettings({
+          quadrantUrgentDays: normalizeQuadrantUrgentDays(value),
         });
         break;
       default:

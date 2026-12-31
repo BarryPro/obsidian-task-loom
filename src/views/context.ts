@@ -3,12 +3,15 @@ import { setIcon } from 'obsidian';
 import { boardBucketLabel } from '../board.ts';
 import { boardBucket, formatLongDate, formatShortDate } from '../dates.ts';
 import { t } from '../i18n.ts';
+import { quadrantTitle } from '../quadrant.ts';
+import type { QuadrantId } from '../quadrant.ts';
 import type {
   BoardBucket,
   ProjectInfo,
   TaskNode,
   ThisWeekMode,
 } from '../types.ts';
+import type { YearScope } from '../period.ts';
 import { attachTouchLongPressDrag, isTouchDragActive } from './touch-drag.ts';
 
 export const ALL_PROJECTS = '__all__';
@@ -31,6 +34,8 @@ export interface ViewActions {
   setDue(task: TaskNode, iso: string): void;
   moveToBucket(task: TaskNode, bucket: BoardBucket): void;
   openCreateTask(start: string, end: string): void;
+  setQuadrant(task: TaskNode, quadrant: QuadrantId): void;
+  clearQuadrant(task: TaskNode): void;
 }
 
 export interface ViewRenderContext {
@@ -45,6 +50,7 @@ export interface ViewRenderContext {
   today: string;
   chinese: boolean;
   thisWeekMode: ThisWeekMode;
+  quadrantUrgentDays: number;
   boardLabels: Partial<Record<BoardBucket, string>>;
   collapsedIds: Set<string>;
   calendarMonth: string;
@@ -52,6 +58,9 @@ export interface ViewRenderContext {
   calendarScrollTop: number;
   timelineOffsetWeeks: number;
   timelineWeeks: number;
+  quarterAnchor: string;
+  yearAnchor: string;
+  yearScope: YearScope;
   inlineCreate: InlineCreateDraft | null;
   actions: ViewActions;
   startInlineCreate(start: string, end: string): void;
@@ -66,6 +75,9 @@ export interface ViewRenderContext {
   registerCalendarDayClick(iso: string): boolean;
   setCalendarScrollTop(top: number): void;
   setTimelineOffset(weeks: number): void;
+  setQuarterAnchor(iso: string): void;
+  setYearAnchor(iso: string): void;
+  setYearScope(scope: YearScope): void;
 }
 
 export interface DateChipOptions {
@@ -242,12 +254,19 @@ export function makeDraggable(
       `移到${boardBucketLabel(bucket, ctx.boardLabels, ctx.chinese)}`,
       `Move to ${boardBucketLabel(bucket, ctx.boardLabels, ctx.chinese)}`,
     ),
+    quadrantHint: (quadrant) => t(
+      `移到「${quadrantTitle(quadrant, true)}」`,
+      `Move to "${quadrantTitle(quadrant, false)}"`,
+    ),
     onDropDate: (iso) => {
       if (task.due !== iso) ctx.actions.setDue(task, iso);
     },
     onDropBucket: (bucket) => {
       if (bucket === currentBucket) return;
       ctx.actions.moveToBucket(task, bucket);
+    },
+    onDropQuadrant: (quadrant) => {
+      ctx.actions.setQuadrant(task, quadrant);
     },
   });
 }

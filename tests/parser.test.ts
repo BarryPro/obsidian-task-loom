@@ -48,6 +48,7 @@ test('parses multiple checkbox tasks in one file into project hierarchy', () => 
   const first = requirements[0];
   assert.ok(first);
   assert.equal(first.due, '2026-12-30');
+  assert.equal(first.completedDate, null);
   assert.equal(first.section, '当前行动');
   assert.equal(first.checked, false);
 
@@ -96,6 +97,18 @@ test('simplifies wikilinks, markdown links and inline formatting for display', (
     '跟进 [[notes/topic|知识管理]] 与 **重点** [文档](https://example.com) #需求',
   );
   assert.equal(text, '跟进 知识管理 与 重点 文档');
+});
+
+test('parses completion dates and strips quadrant markers from display text', () => {
+  const content = [
+    '- [x] 已完成的需求 ✅ 2026-12-20 ⏫ 🔥',
+    '- [ ] 低优先任务 🔽 🧊 📅 2026-12-31',
+  ].join('\n');
+  const note = parseMarkdownTasks(content, 'p/Project/Project.md', 'Project', 'p/Project');
+  assert.equal(note.tasks[0]?.completedDate, '2026-12-20');
+  assert.equal(note.tasks[0]?.displayText, '已完成的需求');
+  assert.equal(note.tasks[1]?.displayText, '低优先任务');
+  assert.equal(note.tasks[1]?.due, '2026-12-31');
 });
 
 test('a task indented under another task belongs to its parent; headings reset the stack', () => {

@@ -1,4 +1,11 @@
-export type ViewMode = 'list' | 'board' | 'calendar' | 'timeline';
+export type ViewMode =
+  | 'list'
+  | 'board'
+  | 'calendar'
+  | 'timeline'
+  | 'matrix'
+  | 'quarter'
+  | 'year';
 
 export type ScanMode = 'project-home' | 'all-notes';
 
@@ -44,6 +51,7 @@ export interface TaskLoomSettings {
   dayPlanActiveStart: string;
   dayPlanActiveEnd: string;
   dayPlanDefaultMinutes: number;
+  quadrantUrgentDays: number;
 }
 
 export const DEFAULT_PROJECTS_FOLDER = '1-Projects 项目';
@@ -68,6 +76,7 @@ export const DEFAULT_SETTINGS: TaskLoomSettings = {
   dayPlanActiveStart: '08:00',
   dayPlanActiveEnd: '24:00',
   dayPlanDefaultMinutes: 30,
+  quadrantUrgentDays: 7,
 };
 
 export interface ProjectInfo {
@@ -89,6 +98,7 @@ export interface TaskNode {
   displayText: string;
   due: string | null;
   start: string | null;
+  completedDate?: string | null;
   timeStart: string | null;
   timeEnd: string | null;
   project: string;
@@ -121,6 +131,9 @@ export interface GalleryState {
   calendarMonth: string | null;
   selectedDate?: string | null;
   timelineOffsetWeeks: number;
+  quarterAnchor?: string | null;
+  yearAnchor?: string | null;
+  yearScope?: 'full' | 'h1' | 'h2';
   collapsedIds: string[];
 }
 

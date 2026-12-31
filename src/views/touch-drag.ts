@@ -1,5 +1,7 @@
 import { isBoardBucket } from '../board.ts';
 import { isValidIsoDate } from '../dates.ts';
+import { isQuadrantId } from '../quadrant.ts';
+import type { QuadrantId } from '../quadrant.ts';
 import type { BoardBucket } from '../types.ts';
 
 export const TOUCH_LONG_PRESS_MS = 420;
@@ -43,11 +45,14 @@ export interface TouchDragOptions {
   bucketHint(bucket: BoardBucket): string;
   onDropDate(iso: string): void;
   onDropBucket(bucket: BoardBucket): void;
+  onDropQuadrant?(quadrant: QuadrantId): void;
+  quadrantHint?(quadrant: QuadrantId): string;
 }
 
 type DropTarget =
   | { kind: 'date'; iso: string; element: HTMLElement }
-  | { kind: 'bucket'; bucket: BoardBucket; element: HTMLElement };
+  | { kind: 'bucket'; bucket: BoardBucket; element: HTMLElement }
+  | { kind: 'quadrant'; quadrant: QuadrantId; element: HTMLElement };
 
 interface DragSession {
   element: HTMLElement;
@@ -244,7 +249,8 @@ function handleTouchEnd(
 
   if (!shouldDrop || !finalTarget) return;
   if (finalTarget.kind === 'date') options.onDropDate(finalTarget.iso);
-  else options.onDropBucket(finalTarget.bucket);
+  else if (finalTarget.kind === 'bucket') options.onDropBucket(finalTarget.bucket);
+  else options.onDropQuadrant?.(finalTarget.quadrant);
 }
 
 function cleanupSession(session: DragSession, suppressClick: boolean): void {
@@ -294,6 +300,13 @@ function resolveDropTarget(doc: Document, x: number, y: number): DropTarget | nu
     return { kind: 'bucket', bucket, element: boardColumn };
   }
 
+  const quadrantCard = hit.closest<HTMLElement>('.pl-q-card[data-quadrant]');
+  if (quadrantCard) {
+    const quadrant = quadrantCard.dataset.quadrant;
+    if (!isQuadrantId(quadrant)) return null;
+    return { kind: 'quadrant', quadrant, element: quadrantCard };
+  }
+
   const calendarDay = hit.closest<HTMLElement>('.pl-cal-day[data-date]');
   if (calendarDay) {
     const iso = calendarDay.dataset.date;
@@ -322,8 +335,11 @@ function updateDropTarget(session: DragSession, x: number, y: number): void {
     if (!next) session.ghostHint.textContent = session.options.hint;
     else if (next.kind === 'date') {
       session.ghostHint.textContent = session.options.dateHint(next.iso);
-    } else {
+    } else if (next.kind === 'bucket') {
       session.ghostHint.textContent = session.options.bucketHint(next.bucket);
+    } else {
+      session.ghostHint.textContent = session.options.quadrantHint?.(next.quadrant)
+        ?? session.options.hint;
     }
   }
 }

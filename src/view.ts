@@ -16,6 +16,14 @@ import { isRequirement } from './parser.ts';
 import { PreviewDrawer } from './preview-drawer.ts';
 import type { PreviewTarget } from './preview-drawer.ts';
 import { TaskPickerModal } from './task-picker-modal.ts';
+import { normalizeYearScope } from './period.ts';
+import type { YearScope } from './period.ts';
+import {
+  parseQuadrantMarkers,
+  QUADRANTS,
+  quadrantTitle,
+  taskQuadrant,
+} from './quadrant.ts';
 import { projectDisplayName } from './types.ts';
 import type { BoardBucket, GalleryState, ProjectInfo, TaskNode, ViewMode } from './types.ts';
 import { renderBoardView } from './views/board-view.ts';
@@ -27,8 +35,11 @@ import {
 } from './views/context.ts';
 import type { InlineCreateDraft, ViewActions, ViewRenderContext } from './views/context.ts';
 import { renderListView } from './views/list-view.ts';
+import { renderMatrixView } from './views/quadrant-view.ts';
+import { renderQuarterView } from './views/quarter-view.ts';
 import { timelineWeeksForWidth } from './views/timeline-model.ts';
 import { renderTimelineView } from './views/timeline-view.ts';
+import { renderYearView } from './views/year-view.ts';
 import type TaskLoomPlugin from './main.ts';
 
 export const VIEW_TYPE_TASK_LOOM = 'task-loom-view';
@@ -38,6 +49,9 @@ const VIEW_MODES: { value: ViewMode; zh: string; en: string }[] = [
   { value: 'board', zh: '需求看板', en: 'Board' },
   { value: 'calendar', zh: '日历', en: 'Calendar' },
   { value: 'timeline', zh: '时间线', en: 'Timeline' },
+  { value: 'matrix', zh: '四象限', en: 'Matrix' },
+  { value: 'quarter', zh: '季度', en: 'Quarter' },
+  { value: 'year', zh: '年度', en: 'Year' },
 ];
 
 export class TaskLoomView extends ItemView {
@@ -56,6 +70,9 @@ export class TaskLoomView extends ItemView {
   private checkRestoredCalendar = true;
   private timelineOffsetWeeks = 0;
   private timelineWeeks = 4;
+  private quarterAnchor = todayIso();
+  private yearAnchor = todayIso();
+  private yearScope: YearScope = 'full';
   private isCompactPane = false;
   private renderTimer: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -130,6 +147,9 @@ export class TaskLoomView extends ItemView {
       calendarMonth: this.calendarMonth,
       selectedDate: this.selectedDate,
       timelineOffsetWeeks: this.timelineOffsetWeeks,
+      quarterAnchor: this.quarterAnchor,
+      yearAnchor: this.yearAnchor,
+      yearScope: this.yearScope,
       collapsedIds: [...this.collapsedIds],
     };
   }
@@ -163,6 +183,15 @@ export class TaskLoomView extends ItemView {
       }
       if (typeof saved.timelineOffsetWeeks === 'number' && Number.isFinite(saved.timelineOffsetWeeks)) {
         this.timelineOffsetWeeks = Math.trunc(saved.timelineOffsetWeeks);
+      }
+      if (typeof saved.quarterAnchor === 'string' && isValidIsoDate(saved.quarterAnchor)) {
+        this.quarterAnchor = saved.quarterAnchor;
+      }
+      if (typeof saved.yearAnchor === 'string' && isValidIsoDate(saved.yearAnchor)) {
+        this.yearAnchor = saved.yearAnchor;
+      }
+      if (saved.yearScope !== undefined) {
+        this.yearScope = normalizeYearScope(saved.yearScope);
       }
     }
     await super.setState(state, result);
@@ -301,6 +330,15 @@ export class TaskLoomView extends ItemView {
         break;
       case 'timeline':
         renderTimelineView(body, ctx);
+        break;
+      case 'matrix':
+        renderMatrixView(body, ctx);
+        break;
+      case 'quarter':
+        renderQuarterView(body, ctx);
+        break;
+      case 'year':
+        renderYearView(body, ctx);
         break;
     }
   }
@@ -457,6 +495,12 @@ export class TaskLoomView extends ItemView {
       openCreateTask: (start, end) => {
         this.openCalendarCreate(start, end);
       },
+      setQuadrant: (task, quadrant) => {
+        void this.plugin.setTaskQuadrant(task, quadrant);
+      },
+      clearQuadrant: (task) => {
+        void this.plugin.clearTaskQuadrant(task);
+      },
     };
 
     return {
@@ -471,6 +515,7 @@ export class TaskLoomView extends ItemView {
       today: todayIso(),
       chinese: isChinese(),
       thisWeekMode: this.plugin.settings.thisWeekMode,
+      quadrantUrgentDays: this.plugin.settings.quadrantUrgentDays,
       boardLabels: this.plugin.settings.boardLabels,
       collapsedIds: this.collapsedIds,
       calendarMonth: this.calendarMonth,
@@ -478,6 +523,9 @@ export class TaskLoomView extends ItemView {
       calendarScrollTop: this.calendarScrollTop,
       timelineOffsetWeeks: this.timelineOffsetWeeks,
       timelineWeeks: this.timelineWeeks,
+      quarterAnchor: this.quarterAnchor,
+      yearAnchor: this.yearAnchor,
+      yearScope: this.yearScope,
       inlineCreate: this.inlineDraft,
       actions,
       startInlineCreate: (start, end) => {
@@ -554,6 +602,23 @@ export class TaskLoomView extends ItemView {
       },
       setTimelineOffset: (weeks) => {
         this.timelineOffsetWeeks = weeks;
+        this.persist();
+        this.render();
+      },
+      setQuarterAnchor: (iso) => {
+        if (!isValidIsoDate(iso)) return;
+        this.quarterAnchor = iso;
+        this.persist();
+        this.render();
+      },
+      setYearAnchor: (iso) => {
+        if (!isValidIsoDate(iso)) return;
+        this.yearAnchor = iso;
+        this.persist();
+        this.render();
+      },
+      setYearScope: (scope) => {
+        this.yearScope = normalizeYearScope(scope);
         this.persist();
         this.render();
       },
@@ -757,6 +822,34 @@ export class TaskLoomView extends ItemView {
           .setIcon('x')
           .onClick(() => {
             void this.plugin.setTaskDue(task, null);
+          });
+      });
+    }
+    menu.addSeparator();
+    const currentQuadrant = taskQuadrant(task, todayIso(), this.plugin.settings.quadrantUrgentDays);
+    for (const quadrant of QUADRANTS) {
+      menu.addItem((item) => {
+        item
+          .setTitle(
+            t(
+              `四象限：${quadrantTitle(quadrant, true)}`,
+              `Quadrant: ${quadrantTitle(quadrant, false)}`,
+            ),
+          )
+          .setChecked(currentQuadrant === quadrant)
+          .onClick(() => {
+            void this.plugin.setTaskQuadrant(task, quadrant);
+          });
+      });
+    }
+    const explicitMarkers = parseQuadrantMarkers(task.text);
+    if (explicitMarkers.important !== null || explicitMarkers.urgent !== null) {
+      menu.addItem((item) => {
+        item
+          .setTitle(t('恢复自动四象限判断', 'Reset quadrant to automatic'))
+          .setIcon('rotate-ccw')
+          .onClick(() => {
+            void this.plugin.clearTaskQuadrant(task);
           });
       });
     }

@@ -1,4 +1,5 @@
 import { isValidIsoDate } from './dates.ts';
+import { stripQuadrantMarkers } from './quadrant.ts';
 import { parseTaskTime } from './time.ts';
 import type { ParsedNote, TaskNode } from './types.ts';
 
@@ -7,7 +8,8 @@ export const HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 export const FENCE_RE = /^(`{3,}|~{3,})/;
 const DUE_RE = /📅\s*(\d{4}-\d{2}-\d{2})/u;
 const START_RE = /(?:⏳|🛫)\s*(\d{4}-\d{2}-\d{2})/u;
-const ANY_DATE_RE = /(?:📅|⏳|🛫)\s*\d{4}-\d{2}-\d{2}/gu;
+const COMPLETED_RE = /✅\s*(\d{4}-\d{2}-\d{2})/u;
+const ANY_DATE_RE = /(?:📅|⏳|🛫|✅)\s*\d{4}-\d{2}-\d{2}/gu;
 const REQUIREMENT_TAG_RE = /(^|\s)#需求(?=\s|$)/gu;
 
 export function countIndent(whitespace: string): number {
@@ -32,6 +34,10 @@ export function extractStartDate(text: string): string | null {
   return extractDate(text, START_RE);
 }
 
+export function extractCompletedDate(text: string): string | null {
+  return extractDate(text, COMPLETED_RE);
+}
+
 export function simplifyMarkdown(text: string): string {
   return text
     .replace(/!?\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_match, target: string, alias?: string) => {
@@ -49,9 +55,11 @@ export function simplifyMarkdown(text: string): string {
 }
 
 export function displayTextFromTaskText(text: string): string {
-  const withoutMetadata = text
-    .replace(ANY_DATE_RE, ' ')
-    .replace(REQUIREMENT_TAG_RE, '$1');
+  const withoutMetadata = stripQuadrantMarkers(
+    text
+      .replace(ANY_DATE_RE, ' ')
+      .replace(REQUIREMENT_TAG_RE, '$1'),
+  );
   return simplifyMarkdown(withoutMetadata);
 }
 
@@ -126,6 +134,7 @@ export function parseMarkdownTasks(
       displayText: displayTextFromTaskText(rawText),
       due: extractDate(rawText, DUE_RE),
       start: extractDate(rawText, START_RE),
+      completedDate: extractDate(rawText, COMPLETED_RE),
       timeStart: time.start,
       timeEnd: time.end,
       project,

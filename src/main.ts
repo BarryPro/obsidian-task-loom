@@ -27,6 +27,11 @@ import {
 import { t } from './i18n.ts';
 import { normalizeOpenFileMode, shouldOpenInDrawer } from './open-mode.ts';
 import type { OpenFileMode } from './open-mode.ts';
+import {
+  dateUrgency,
+  normalizeQuadrantUrgentDays,
+} from './quadrant.ts';
+import type { QuadrantId } from './quadrant.ts';
 import { descendantTasks, taskMap } from './parser.ts';
 import { TaskStore } from './store.ts';
 import { TaskLoomSettingTab } from './settings.ts';
@@ -55,7 +60,9 @@ import type {
 import { TaskLoomView, VIEW_TYPE_TASK_LOOM } from './view.ts';
 import {
   removeTaskBlock,
+  clearQuadrantInLine,
   rewriteLine,
+  setQuadrantInLine,
   setDueDateInLine,
   setTimeInLine,
   toggleCheckboxInLine,
@@ -204,6 +211,27 @@ export default class TaskLoomPlugin extends Plugin {
       task,
       (line) => setDueDateInLine(line, date),
       t('更新日期失败', 'Could not update date'),
+    );
+  }
+
+  async setTaskQuadrant(task: TaskNode, quadrant: QuadrantId): Promise<boolean> {
+    const defaultUrgent = dateUrgency(
+      { due: task.due, start: task.start, dailyDate: task.dailyDate },
+      todayIso(),
+      this.settings.quadrantUrgentDays,
+    );
+    return this.updateTaskLine(
+      task,
+      (line) => setQuadrantInLine(line, quadrant, defaultUrgent),
+      t('更新四象限分类失败', 'Could not update quadrant'),
+    );
+  }
+
+  async clearTaskQuadrant(task: TaskNode): Promise<boolean> {
+    return this.updateTaskLine(
+      task,
+      (line) => clearQuadrantInLine(line),
+      t('恢复自动分类失败', 'Could not reset quadrant'),
     );
   }
 
@@ -767,6 +795,7 @@ export default class TaskLoomPlugin extends Plugin {
     next.dayPlanActiveStart = dayPlanActive.start;
     next.dayPlanActiveEnd = dayPlanActive.end;
     next.dayPlanDefaultMinutes = normalizeDayPlanDefaultMinutes(next.dayPlanDefaultMinutes);
+    next.quadrantUrgentDays = normalizeQuadrantUrgentDays(next.quadrantUrgentDays);
     this.settings = next;
     await this.saveData(this.settings);
     await this.store.rebuild();
@@ -816,6 +845,7 @@ export default class TaskLoomPlugin extends Plugin {
       dayPlanActiveStart: dayPlanActive.start,
       dayPlanActiveEnd: dayPlanActive.end,
       dayPlanDefaultMinutes: normalizeDayPlanDefaultMinutes(saved?.dayPlanDefaultMinutes),
+      quadrantUrgentDays: normalizeQuadrantUrgentDays(saved?.quadrantUrgentDays),
     };
   }
 
