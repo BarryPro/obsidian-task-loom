@@ -258,6 +258,23 @@ export function readDraggedTaskId(event: DragEvent): string | null {
     || null;
 }
 
+export function attachTaskContextMenu(
+  element: HTMLElement,
+  task: TaskNode,
+  ctx: ViewRenderContext,
+): void {
+  element.addEventListener('contextmenu', (event) => {
+    if (event.defaultPrevented) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]')) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    ctx.actions.openMenu(event, task);
+  });
+}
+
 export function createTaskChip(
   parent: HTMLElement,
   task: TaskNode,
@@ -272,6 +289,7 @@ export function createTaskChip(
     attr: { 'data-task-id': task.id },
   });
   makeDraggable(chip, task, ctx);
+  attachTaskContextMenu(chip, task, ctx);
 
   const titleText = task.displayText || t('（未命名需求）', '(Untitled requirement)');
   createCheckButton(

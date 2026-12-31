@@ -21,6 +21,7 @@ import type { TaskNode } from '../types.ts';
 import { renderBacklog } from './backlog.ts';
 import {
   accentClass,
+  attachTaskContextMenu,
   canUseNativeDrag,
   createIconButton,
   createTaskChip,
@@ -334,6 +335,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
         'data-task-id': task.id,
       },
     });
+    attachTaskContextMenu(bar, task, ctx);
     bar.style.gridRow = String(segment.week + 1);
     bar.style.gridColumn = `${segment.colStart + 1} / ${segment.colEnd + 2}`;
     bar.style.setProperty('--pl-lane', String(segment.lane));

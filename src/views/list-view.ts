@@ -10,6 +10,7 @@ import type { ProjectInfo, TaskNode } from '../types.ts';
 import {
   ALL_PROJECTS,
   addProgress,
+  attachTaskContextMenu,
   createCheckButton,
   createDateChip,
   createIconButton,
@@ -232,6 +233,7 @@ function renderRequirementRow(
     cls: `pl-req ${task.checked ? 'is-done' : ''} ${children.length > 0 ? 'has-children' : ''}`.trim(),
     attr: { 'data-task-id': task.id },
   });
+  attachTaskContextMenu(card, task, ctx);
   const main = card.createDiv({ cls: 'pl-req-main' });
 
   createCheckButton(
@@ -322,6 +324,7 @@ function renderChecklistNode(
     cls: `pl-child ${task.checked ? 'is-done' : ''}`.trim(),
     attr: { 'data-task-id': task.id },
   });
+  attachTaskContextMenu(row, task, ctx);
 
   if (children.length > 0) {
     const toggle = createIconButton(

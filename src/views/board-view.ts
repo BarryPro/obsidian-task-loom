@@ -13,6 +13,7 @@ import {
   ALL_PROJECTS,
   accentClass,
   addProgress,
+  attachTaskContextMenu,
   canUseNativeDrag,
   createCheckButton,
   createDateChip,
@@ -322,6 +323,7 @@ function renderBoardCard(
     attr: { 'data-task-id': task.id },
   });
   makeDraggable(card, task, ctx);
+  attachTaskContextMenu(card, task, ctx);
 
   const top = card.createDiv({ cls: 'pl-card-top' });
   createCheckButton(

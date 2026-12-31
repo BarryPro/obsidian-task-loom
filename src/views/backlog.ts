@@ -3,6 +3,7 @@ import { projectDisplayName } from '../types.ts';
 import type { TaskNode } from '../types.ts';
 import {
   ALL_PROJECTS,
+  attachTaskContextMenu,
   createCheckButton,
   createIconButton,
   createProjectDot,
@@ -106,6 +107,7 @@ function renderBacklogRow(
     },
   });
   makeDraggable(row, task, ctx);
+  attachTaskContextMenu(row, task, ctx);
 
   createCheckButton(
     row,

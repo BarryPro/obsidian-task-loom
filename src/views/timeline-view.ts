@@ -14,6 +14,7 @@ import { renderBacklog } from './backlog.ts';
 import {
   ALL_PROJECTS,
   accentClass,
+  attachTaskContextMenu,
   canUseNativeDrag,
   createCheckButton,
   createIconButton,
@@ -278,6 +279,7 @@ function renderTimelineRow(
     attr: { 'data-task-id': task.id },
   });
   makeDraggable(row, task, ctx);
+  attachTaskContextMenu(row, task, ctx);
   const nameCell = row.createDiv({ cls: 'pl-tl-name' });
   createCheckButton(
     nameCell,

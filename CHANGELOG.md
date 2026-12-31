@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.1 — 2026-12-31
+
+- Right-click anywhere on a task now opens the same action menu as the `⋯` button at the pointer, in every view: hierarchy requirement and checklist rows, board cards, calendar range bars and single-day chips, timeline rows, and unscheduled backlog rows. Deleting a task is now right-click → `Delete task…` without having to aim for the row-end button, and right-clicking never opens the preview drawer.
+- The row menu still fires only once when right-clicking the `⋯` button itself, and touch long-press drags keep suppressing the context menu so dragging on phones is unaffected.
+
 ## 1.13.0 — 2026-12-31
 
 - Added task deletion everywhere tasks appear. Every requirement, checklist item, calendar range bar, timeline row and unscheduled backlog row now has a `⋯` menu with a warning-styled `Delete task…` action; the calendar range bar and the date picker modal both expose delete directly so tasks created from the calendar can be removed from the same place.
