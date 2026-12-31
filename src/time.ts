@@ -3,8 +3,8 @@ export const DAY_PLAN_DEFAULT_MINUTES = 30;
 export const DAY_PLAN_MIN_MINUTES = 15;
 export const DAY_PLAN_SNAP_MINUTES = 15;
 export const DAY_PLAN_MAX_END_MINUTES = 1439;
-export const DAY_PLAN_DEFAULT_START_HOUR = 0;
-export const DAY_PLAN_DEFAULT_END_HOUR = 24;
+export const DAY_PLAN_DEFAULT_ACTIVE_START = '08:00';
+export const DAY_PLAN_DEFAULT_ACTIVE_END = '24:00';
 
 export const DAY_PLAN_DURATION_OPTIONS = [15, 30, 45, 60, 90, 120];
 
@@ -116,28 +116,68 @@ export function toTimeInputValue(time: string): string {
   return normalized === '24:00' ? '23:59' : normalized;
 }
 
-export function normalizeDayPlanStartHour(value: unknown): number {
-  const parsed = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(parsed)) return DAY_PLAN_DEFAULT_START_HOUR;
-  return Math.max(0, Math.min(23, Math.trunc(parsed)));
+export interface DayPlanActiveRange {
+  start: string;
+  end: string;
 }
 
-export function normalizeDayPlanEndHour(value: unknown, startHour = DAY_PLAN_DEFAULT_START_HOUR): number {
-  const parsed = typeof value === 'number' ? value : Number(value);
-  const end = Number.isFinite(parsed)
-    ? Math.max(1, Math.min(24, Math.trunc(parsed)))
-    : DAY_PLAN_DEFAULT_END_HOUR;
-  const safeStart = normalizeDayPlanStartHour(startHour);
-  return end > safeStart ? end : Math.min(24, safeStart + 1);
+export function parseDayPlanActiveStart(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  return normalizeTimeText(value);
 }
 
-export function normalizeDayPlanHours(
+export function parseDayPlanActiveEnd(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (trimmed === '24:00' || trimmed === '24:0') return '24:00';
+  const normalized = normalizeTimeText(trimmed);
+  if (normalized === null) return null;
+  return normalized === '00:00' ? '24:00' : normalized;
+}
+
+export function normalizeDayPlanActiveRange(
   startValue: unknown,
   endValue: unknown,
-): { startHour: number; endHour: number } {
-  const startHour = normalizeDayPlanStartHour(startValue);
-  const endHour = normalizeDayPlanEndHour(endValue, startHour);
-  return { startHour, endHour };
+  fallback: DayPlanActiveRange = {
+    start: DAY_PLAN_DEFAULT_ACTIVE_START,
+    end: DAY_PLAN_DEFAULT_ACTIVE_END,
+  },
+): DayPlanActiveRange {
+  const start = parseDayPlanActiveStart(startValue) ?? fallback.start;
+  let end = parseDayPlanActiveEnd(endValue) ?? fallback.end;
+  const startMinutes = timeToMinutes(start) ?? 8 * 60;
+  const endMinutes = timeToMinutes(end) ?? DAY_PLAN_MINUTES_PER_DAY;
+  if (endMinutes <= startMinutes) {
+    end = minutesToTime(Math.min(DAY_PLAN_MINUTES_PER_DAY, startMinutes + 60));
+  }
+  return { start, end };
+}
+
+export function resolveDayPlanActiveMinutes(
+  startValue: unknown,
+  endValue: unknown,
+): { startMin: number; endMin: number } {
+  const range = normalizeDayPlanActiveRange(startValue, endValue);
+  return {
+    startMin: timeToMinutes(range.start) ?? 8 * 60,
+    endMin: timeToMinutes(range.end) ?? DAY_PLAN_MINUTES_PER_DAY,
+  };
+}
+
+export function migrateLegacyDayPlanHours(
+  startValue: unknown,
+  endValue: unknown,
+): DayPlanActiveRange | null {
+  const hasStart = typeof startValue === 'number' && Number.isFinite(startValue);
+  const hasEnd = typeof endValue === 'number' && Number.isFinite(endValue);
+  if (!hasStart && !hasEnd) return null;
+  const rawStart = hasStart ? Math.max(0, Math.min(23, Math.trunc(startValue))) : 8;
+  const rawEnd = hasEnd ? Math.max(1, Math.min(24, Math.trunc(endValue))) : 24;
+  if (rawStart === 0 && rawEnd === 24) {
+    return { start: DAY_PLAN_DEFAULT_ACTIVE_START, end: DAY_PLAN_DEFAULT_ACTIVE_END };
+  }
+  const end = rawEnd === 24 ? '24:00' : `${String(rawEnd).padStart(2, '0')}:00`;
+  return normalizeDayPlanActiveRange(`${String(rawStart).padStart(2, '0')}:00`, end);
 }
 
 export function normalizeDayPlanDefaultMinutes(value: unknown): number {

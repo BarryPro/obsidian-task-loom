@@ -4,15 +4,17 @@ import {
   defaultStartForDate,
   endTimeFor,
   formatTimeToken,
+  migrateLegacyDayPlanHours,
   minutesToTime,
+  normalizeDayPlanActiveRange,
   normalizeDayPlanDefaultMinutes,
-  normalizeDayPlanEndHour,
-  normalizeDayPlanHours,
-  normalizeDayPlanStartHour,
   normalizeEndTimeText,
   normalizeTimeText,
+  parseDayPlanActiveEnd,
+  parseDayPlanActiveStart,
   parseTaskTime,
   parseTaskTimePrefix,
+  resolveDayPlanActiveMinutes,
   snapMinutes,
   stripTimePrefix,
   timeToMinutes,
@@ -91,17 +93,54 @@ test('formats time tokens and computes default end times', () => {
   assert.equal(endTimeFor('23:45', 30), '23:59');
 });
 
-test('normalizes day plan settings within valid bounds', () => {
-  assert.equal(normalizeDayPlanStartHour(undefined), 0);
-  assert.equal(normalizeDayPlanStartHour('12'), 12);
-  assert.equal(normalizeDayPlanStartHour(99), 23);
-  assert.equal(normalizeDayPlanEndHour(undefined, 0), 24);
-  assert.equal(normalizeDayPlanEndHour(10, 20), 21);
-  assert.deepEqual(normalizeDayPlanHours(20, 10), { startHour: 20, endHour: 21 });
-  assert.deepEqual(normalizeDayPlanHours(-3, 99), { startHour: 0, endHour: 24 });
+test('normalizes daily active hours within valid bounds', () => {
+  assert.deepEqual(normalizeDayPlanActiveRange(undefined, undefined), {
+    start: '08:00',
+    end: '24:00',
+  });
+  assert.deepEqual(normalizeDayPlanActiveRange('9:30', '18:15'), {
+    start: '09:30',
+    end: '18:15',
+  });
+  assert.deepEqual(normalizeDayPlanActiveRange('20:00', '10:00'), {
+    start: '20:00',
+    end: '21:00',
+  });
+  assert.deepEqual(normalizeDayPlanActiveRange('bad', '24:00'), {
+    start: '08:00',
+    end: '24:00',
+  });
+  assert.deepEqual(normalizeDayPlanActiveRange('08:00', 'bad'), {
+    start: '08:00',
+    end: '24:00',
+  });
+  assert.equal(parseDayPlanActiveStart('24:00'), null);
+  assert.equal(parseDayPlanActiveStart('8:05'), '08:05');
+  assert.equal(parseDayPlanActiveEnd('0:00'), '24:00');
+  assert.equal(parseDayPlanActiveEnd('24:00'), '24:00');
+  assert.deepEqual(resolveDayPlanActiveMinutes('09:30', '18:15'), {
+    startMin: 9 * 60 + 30,
+    endMin: 18 * 60 + 15,
+  });
   assert.equal(normalizeDayPlanDefaultMinutes(45), 45);
   assert.equal(normalizeDayPlanDefaultMinutes(33), 30);
   assert.equal(normalizeDayPlanDefaultMinutes(undefined), 30);
+});
+
+test('migrates legacy hourly day plan settings to the active range', () => {
+  assert.equal(migrateLegacyDayPlanHours(undefined, undefined), null);
+  assert.deepEqual(migrateLegacyDayPlanHours(0, 24), {
+    start: '08:00',
+    end: '24:00',
+  });
+  assert.deepEqual(migrateLegacyDayPlanHours(9, 18), {
+    start: '09:00',
+    end: '18:00',
+  });
+  assert.deepEqual(migrateLegacyDayPlanHours(20, 10), {
+    start: '20:00',
+    end: '21:00',
+  });
 });
 
 test('picks the next half-hour slot for today and 09:00 for other days', () => {

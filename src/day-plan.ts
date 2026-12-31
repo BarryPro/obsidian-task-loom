@@ -119,8 +119,8 @@ export function sortUntimedDayTasks(tasks: TaskNode[]): TaskNode[] {
 export function buildDayPlan(
   tasks: TaskNode[],
   date: string,
-  startHour: number,
-  endHour: number,
+  activeStartMin: number,
+  activeEndMin: number,
   defaultMinutes: number,
 ): DayPlanLayout {
   const dayTasks = collectDayTasks(tasks, date);
@@ -133,17 +133,28 @@ export function buildDayPlan(
     else untimed.push(task);
   }
 
-  let windowStartMin = Math.max(0, Math.min(23, Math.trunc(startHour))) * 60;
-  let windowEndMin = Math.max(1, Math.min(24, Math.trunc(endHour))) * 60;
+  let windowStartMin = Math.max(
+    0,
+    Math.min(DAY_PLAN_MINUTES_PER_DAY - 60, Math.round(activeStartMin)),
+  );
+  let windowEndMin = Math.max(
+    1,
+    Math.min(DAY_PLAN_MINUTES_PER_DAY, Math.round(activeEndMin)),
+  );
   if (windowEndMin <= windowStartMin) {
-    windowEndMin = Math.min(24, windowStartMin / 60 + 1) * 60;
+    windowEndMin = Math.min(DAY_PLAN_MINUTES_PER_DAY, windowStartMin + 60);
   }
   for (const block of timed) {
-    windowStartMin = Math.min(windowStartMin, Math.floor(block.startMin / 60) * 60);
-    windowEndMin = Math.max(windowEndMin, Math.ceil(block.endMin / 60) * 60);
+    if (block.startMin < windowStartMin) {
+      windowStartMin = Math.max(0, Math.floor(block.startMin / 60) * 60);
+    }
+    if (block.endMin > windowEndMin) {
+      windowEndMin = Math.min(
+        DAY_PLAN_MINUTES_PER_DAY,
+        Math.ceil(block.endMin / 60) * 60,
+      );
+    }
   }
-  windowStartMin = Math.max(0, windowStartMin);
-  windowEndMin = Math.min(DAY_PLAN_MINUTES_PER_DAY, windowEndMin);
   if (windowEndMin <= windowStartMin) windowEndMin = Math.min(DAY_PLAN_MINUTES_PER_DAY, windowStartMin + 60);
 
   return {

@@ -41,8 +41,8 @@ export interface TaskLoomSettings {
   dailyNotesRange: DailyNotesRange;
   dailyNotesThino: boolean;
   dailyNotesLogseq: boolean;
-  dayPlanStartHour: number;
-  dayPlanEndHour: number;
+  dayPlanActiveStart: string;
+  dayPlanActiveEnd: string;
   dayPlanDefaultMinutes: number;
 }
 
@@ -65,8 +65,8 @@ export const DEFAULT_SETTINGS: TaskLoomSettings = {
   dailyNotesRange: 'recent-30',
   dailyNotesThino: true,
   dailyNotesLogseq: true,
-  dayPlanStartHour: 0,
-  dayPlanEndHour: 24,
+  dayPlanActiveStart: '08:00',
+  dayPlanActiveEnd: '24:00',
   dayPlanDefaultMinutes: 30,
 };
 

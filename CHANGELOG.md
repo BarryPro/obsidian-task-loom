@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.17.0 — 2026-12-31
+
+- Replaced the whole-hour timeline start / end numbers with configurable **daily active hours** in `HH:MM` format. The default is now **08:00–24:00**, so the day plan no longer opens with eight empty early-morning hours; the end time `00:00` or `0:00` is treated as midnight `24:00`.
+- The timeline renders the configured active window (minute precision is preserved, e.g. `09:30–12:45`) and still expands automatically when a task starts before or ends after the active hours, so no task is hidden.
+- The day plan settings validate the `HH:MM` format and enforce start earlier than end, with inline errors for invalid input. Changing the active hours (or restoring defaults) now refreshes the open day plan and main views immediately.
+- Existing settings migrate automatically: the old default `0`–`24` becomes the new `08:00`–`24:00` default, while custom whole-hour ranges such as `9`–`18` are preserved as `09:00`–`18:00`.
+
 ## 1.16.0 — 2026-12-31
 
 - Dragging on an empty time slot in the **Day plan** timeline now selects a time range instead of opening the time modal on release. The selection highlights live with a `HH:MM–HH:MM` label and snaps to 15-minute steps; dragging up or down both work, the minimum duration is 15 minutes, and dragging near the top or bottom edge auto-scrolls the timeline.

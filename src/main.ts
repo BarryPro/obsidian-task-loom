@@ -33,8 +33,9 @@ import { TaskLoomSettingTab } from './settings.ts';
 import {
   endTimeFor,
   formatTimeToken,
+  migrateLegacyDayPlanHours,
+  normalizeDayPlanActiveRange,
   normalizeDayPlanDefaultMinutes,
-  normalizeDayPlanHours,
   normalizeEndTimeText,
   normalizeTimeText,
   stripTimePrefix,
@@ -755,29 +756,45 @@ export default class TaskLoomPlugin extends Plugin {
     next.touchDrag = normalizeTouchDragSetting(next.touchDrag);
     next.dailyNotesFolder = next.dailyNotesFolder.trim();
     next.dailyNotesRange = normalizeDailyNotesRange(next.dailyNotesRange);
-    const dayPlanHours = normalizeDayPlanHours(next.dayPlanStartHour, next.dayPlanEndHour);
-    next.dayPlanStartHour = dayPlanHours.startHour;
-    next.dayPlanEndHour = dayPlanHours.endHour;
+    const dayPlanActive = normalizeDayPlanActiveRange(
+      next.dayPlanActiveStart,
+      next.dayPlanActiveEnd,
+      {
+        start: this.settings.dayPlanActiveStart,
+        end: this.settings.dayPlanActiveEnd,
+      },
+    );
+    next.dayPlanActiveStart = dayPlanActive.start;
+    next.dayPlanActiveEnd = dayPlanActive.end;
     next.dayPlanDefaultMinutes = normalizeDayPlanDefaultMinutes(next.dayPlanDefaultMinutes);
     this.settings = next;
     await this.saveData(this.settings);
     await this.store.rebuild();
+    this.refreshViews();
   }
 
   async resetSettings(): Promise<void> {
     this.settings = cloneDefaults();
     await this.saveData(this.settings);
     await this.store.rebuild();
+    this.refreshViews();
   }
 
   private async loadSettings(): Promise<void> {
-    const saved = (await this.loadData()) as Partial<TaskLoomSettings> | null;
+    const saved = (await this.loadData()) as (
+      Partial<TaskLoomSettings> & { dayPlanStartHour?: unknown; dayPlanEndHour?: unknown }
+    ) | null;
     const excluded = Array.isArray(saved?.excludedFolders)
       ? saved.excludedFolders.filter((item): item is string => typeof item === 'string')
       : [...DEFAULT_SETTINGS.excludedFolders];
-    const dayPlanHours = normalizeDayPlanHours(
-      saved?.dayPlanStartHour,
-      saved?.dayPlanEndHour,
+    const hasActiveRange = typeof saved?.dayPlanActiveStart === 'string'
+      || typeof saved?.dayPlanActiveEnd === 'string';
+    const legacyActiveRange = hasActiveRange
+      ? null
+      : migrateLegacyDayPlanHours(saved?.dayPlanStartHour, saved?.dayPlanEndHour);
+    const dayPlanActive = normalizeDayPlanActiveRange(
+      hasActiveRange ? saved?.dayPlanActiveStart : legacyActiveRange?.start,
+      hasActiveRange ? saved?.dayPlanActiveEnd : legacyActiveRange?.end,
     );
     this.settings = {
       projectsFolder: typeof saved?.projectsFolder === 'string' && saved.projectsFolder.trim()
@@ -796,8 +813,8 @@ export default class TaskLoomPlugin extends Plugin {
       dailyNotesRange: normalizeDailyNotesRange(saved?.dailyNotesRange),
       dailyNotesThino: saved?.dailyNotesThino !== false,
       dailyNotesLogseq: saved?.dailyNotesLogseq !== false,
-      dayPlanStartHour: dayPlanHours.startHour,
-      dayPlanEndHour: dayPlanHours.endHour,
+      dayPlanActiveStart: dayPlanActive.start,
+      dayPlanActiveEnd: dayPlanActive.end,
       dayPlanDefaultMinutes: normalizeDayPlanDefaultMinutes(saved?.dayPlanDefaultMinutes),
     };
   }

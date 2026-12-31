@@ -18,6 +18,7 @@ import {
   clampMinutes,
   defaultStartForDate,
   minutesToTime,
+  resolveDayPlanActiveMinutes,
   snapMinutes,
   stripTimePrefix,
   timeToMinutes,
@@ -94,7 +95,7 @@ export class DayPlanView extends ItemView {
   private firstBlockStartMin: number | null = null;
   private pendingScroll: 'now' | 'first' | null = 'now';
   private drag: DayDragPayload | null = null;
-  private windowStartMin = 0;
+  private windowStartMin = 8 * 60;
   private windowEndMin = 1440;
   private quickDraft: DayQuickDraft | null = null;
   private quickBarEl: HTMLElement | null = null;
@@ -201,11 +202,15 @@ export class DayPlanView extends ItemView {
 
     const settings = this.plugin.settings;
     const tasks = this.plugin.store.getTasks();
+    const activeRange = resolveDayPlanActiveMinutes(
+      settings.dayPlanActiveStart,
+      settings.dayPlanActiveEnd,
+    );
     const layout = buildDayPlan(
       tasks,
       this.selectedDate,
-      settings.dayPlanStartHour,
-      settings.dayPlanEndHour,
+      activeRange.startMin,
+      activeRange.endMin,
       settings.dayPlanDefaultMinutes,
     );
     this.windowStartMin = layout.windowStartMin;

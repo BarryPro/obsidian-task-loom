@@ -112,7 +112,7 @@ test('lays out overlapping blocks in lanes and reuses freed lanes', () => {
     makeTask({ id: 'c', timeStart: '10:00', timeEnd: '11:00' }),
     makeTask({ id: 'd', timeStart: '11:00', timeEnd: '12:00' }),
   ];
-  const layout = buildDayPlan(tasks, '2026-12-31', 0, 24, 30);
+  const layout = buildDayPlan(tasks, '2026-12-31', 0, 24 * 60, 30);
   const byId = new Map(layout.blocks.map((block) => [block.task.id, block]));
   assert.equal(byId.get('a')?.lane, 0);
   assert.equal(byId.get('b')?.lane, 1);
@@ -131,7 +131,7 @@ test('uses default duration and expands the window for early or late tasks', () 
     makeTask({ id: 'late', timeStart: '19:15', timeEnd: '19:45' }),
     makeTask({ id: 'untimed' }),
   ];
-  const layout = buildDayPlan(tasks, '2026-12-31', 9, 18, 45);
+  const layout = buildDayPlan(tasks, '2026-12-31', 9 * 60, 18 * 60, 45);
   assert.equal(layout.windowStartMin, 7 * 60);
   assert.equal(layout.windowEndMin, 20 * 60);
   const early = layout.blocks.find((block) => block.task.id === 'early');
@@ -139,6 +139,22 @@ test('uses default duration and expands the window for early or late tasks', () 
   assert.equal(layout.blocks.find((block) => block.task.id === 'late')?.endMin, 19 * 60 + 45);
   assert.deepEqual(layout.untimed.map((task) => task.id), ['untimed']);
   assert.deepEqual(countDayPlanStats(layout), { timed: 2, untimed: 1, done: 0 });
+});
+
+test('uses the configured daily active hours and keeps minute precision', () => {
+  const empty = buildDayPlan([], '2026-12-31', 8 * 60, 24 * 60, 30);
+  assert.equal(empty.windowStartMin, 8 * 60);
+  assert.equal(empty.windowEndMin, 24 * 60);
+
+  const tasks = [
+    makeTask({ id: 'inside', timeStart: '08:45', timeEnd: '09:30' }),
+    makeTask({ id: 'untimed' }),
+  ];
+  const layout = buildDayPlan(tasks, '2026-12-31', 8 * 60 + 30, 24 * 60, 30);
+  assert.equal(layout.windowStartMin, 8 * 60 + 30);
+  assert.equal(layout.windowEndMin, 24 * 60);
+  assert.equal(layout.blocks.length, 1);
+  assert.equal(layout.blocks[0]?.startMin, 8 * 60 + 45);
 });
 
 test('sorts untimed tasks with open daily tasks first', () => {
