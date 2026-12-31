@@ -46,6 +46,40 @@ jobs:
           zip -j "release/task-loom-${tag}.zip" main.js manifest.json styles.css
           ls -lh main.js manifest.json styles.css "release/task-loom-${tag}.zip"
 
+      - name: Extract release notes from CHANGELOG
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          node - "$tag" <<'NODE'
+          const fs = require('node:fs');
+          const tag = process.argv[2];
+          const lines = fs.readFileSync('CHANGELOG.md', 'utf8').split(/\r?\n/);
+          const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const heading = new RegExp(`^##\\s+${escaped}(?:\\s|$)`);
+          const start = lines.findIndex((line) => heading.test(line));
+          if (start === -1) {
+            console.error(`CHANGELOG.md has no section for ${tag}`);
+            process.exit(1);
+          }
+          let end = lines.length;
+          for (let index = start + 1; index < lines.length; index += 1) {
+            if (/^##\s/.test(lines[index])) {
+              end = index;
+              break;
+            }
+          }
+          const body = lines.slice(start + 1, end).join('\n').trim();
+          if (!body) {
+            console.error(`CHANGELOG.md section for ${tag} is empty`);
+            process.exit(1);
+          }
+          fs.writeFileSync('release/notes.md', `${body}\n`);
+          NODE
+          prev=$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || true)
+          if [ -n "$prev" ]; then
+            printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$prev" "$tag" >> release/notes.md
+          fi
+          cat release/notes.md
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -55,6 +89,6 @@ jobs:
           case "$tag" in 0.*|*-*) prerelease="--prerelease" ;; esac
           gh release create "$tag" \
             --title "Task Loom $tag" \
-            --generate-notes \
+            --notes-file release/notes.md \
             $prerelease \
             main.js manifest.json styles.css "release/task-loom-${tag}.zip"

@@ -4,6 +4,22 @@
 
 > **English**: Keep writing multiple `- [ ]` tasks in one Markdown file. Task Loom reads project notes, treats top-level checkboxes as requirements and indented checkboxes as checklists, and gives you board, calendar, and timeline planning views. Dates and completion are written back to the original Markdown line. The layout adapts to phone, foldable, split-screen, and narrow desktop panes. MIT licensed. Install with BRAT using `BarryPro/obsidian-task-loom`.
 
+## Screenshots
+
+| Hierarchy list | Requirement board |
+| --- | --- |
+| ![Hierarchy list](assets/screenshots/hierarchy.png) | ![Requirement board](assets/screenshots/board.png) |
+
+| Calendar | Timeline |
+| --- | --- |
+| ![Calendar](assets/screenshots/calendar.png) | ![Timeline](assets/screenshots/timeline.png) |
+
+| Note preview drawer | Mobile board |
+| --- | --- |
+| ![Note preview drawer](assets/screenshots/drawer.png) | <img src="assets/screenshots/mobile-board.png" width="230" alt="Mobile board" /> |
+
+All screenshots are captured from a synthetic demo vault; they contain no real notes or personal data.
+
 ## 为什么做这个插件
 
 我喜欢 Notion 数据库式的任务规划：看板、日历、时间线都能用来排日程。但 Notion 的“一个任务一个文件”不符合我的笔记习惯，我也不想在 Obsidian 里为了任务管理再维护一套 frontmatter、标签或数据库字段。
@@ -99,7 +115,7 @@ Task Loom 的取舍很简单：
 
 ### 5. 日报与 Thino 联动
 
-- **读取日报任务**：默认跟随 Obsidian 核心「日记」插件目录（本库为 `Daily Notes`），读取最近 30 天的 `YYYY-MM-DD.md`；可在设置中改为其他目录、最近 7 / 14 / 90 天或全部日报。
+- **读取日报任务**：默认跟随 Obsidian 核心「日记」插件目录，读取最近 30 天的 `YYYY-MM-DD.md`；可在设置中改为其他 Vault 相对路径、最近 7 / 14 / 90 天或全部日报。
 - **识别 Thino 备忘录**：`- HH:mm` 开头的 Thino 备忘录及其缩进的 `- [ ]` 会作为任务进入 Task Loom；保留时间与备忘录原文作为元数据，默认只读最近 30 天，避免把很久以前的备忘录一次性带入待办。
 - **识别日报手写任务**：`### Logseq & #Todo` 里的复选框标为 `#Todo`，其他章节的手写复选框保留章节名。
 - **跳过自动汇总**：`gh-digest`、`hf-digest`、`chip-digest`、`english-digest`、`ai-news`、`agent-digest`、`agent-daily-todo` 区块里的复选框始终忽略，不会把资讯清单和会话日志当成任务。
@@ -219,7 +235,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 | 做法 | 参考来源 | Task Loom 的采用方式 |
 |---|---|---|
 | 开源协议从首个提交就写进仓库根目录 | Obsidian Sample Plugin（0BSD）、Tasklines（MIT）、Obsidian Tasks（MIT） | 首个 commit 即包含 [LICENSE](LICENSE)（MIT），README 末尾也注明协议；不是后补 |
-| `manifest.json` 与 `versions.json` 分离 | 官方示例插件 | 根目录提供 `manifest.json`（当前版本 `1.9.0`）和 `versions.json` 映射最低 Obsidian 版本 |
+| `manifest.json` 与 `versions.json` 分离 | 官方示例插件 | 根目录提供 `manifest.json`（当前版本 `1.12.1`）和 `versions.json` 映射最低 Obsidian 版本 |
 | 版本 tag 必须与 `manifest.json` 完全一致，不带 `v` 前缀 | 官方示例插件、Tasklines 发布流程 | `.npmrc` 设置 `tag-version-prefix=""`；发布工作流校验 `tag == manifest.version == package.version` |
 | Release 附件放置 `main.js`、`manifest.json`、`styles.css` | 官方示例插件 README、Tasklines 发布流程 | 发布工作流自动构建并上传这三个文件；这也是 BRAT 能直接安装的前提 |
 | 用 GitHub Actions 自动构建、测试、lint 后创建 Release | 官方示例插件、Tasklines | `.github/workflows/release.yml` 在 tag push 时执行构建、单测、lint、创建 Release，并附带可手动安装的 zip |
@@ -234,7 +250,7 @@ Task Loom 的界面借鉴了同类工具的信息架构，但代码、样式和�
 npm ci
 npm run dev      # 开发构建并监听
 npm run build    # tsc 类型检查 + esbuild 生产构建
-npm test         # Node 原生测试运行器，46 个纯逻辑测试
+npm test         # Node 原生测试运行器，51 个纯逻辑测试
 npm run lint     # eslint-plugin-obsidianmd 推荐规则
 ```
 
@@ -273,7 +289,7 @@ git push
 git push --tags
 ```
 
-推送 tag 后，GitHub Actions 会校验版本、运行 `npm run build && npm test && npm run lint`，然后创建 GitHub Release 并附加 `main.js`、`manifest.json`、`styles.css` 和 `release/task-loom-<version>.zip`。发布完成后即可在 BRAT 中更新。
+发版前先在 `CHANGELOG.md` 顶部写入 `## <version> — YYYY-MM-DD` 变更说明。推送 tag 后，GitHub Actions 会校验版本、运行 `npm run build && npm test && npm run lint`，从 `CHANGELOG.md` 提取对应版本的变更说明作为 GitHub Release 正文（缺少该段落会中止发布），并附加 `main.js`、`manifest.json`、`styles.css` 和 `release/task-loom-<version>.zip`。发布完成后即可在 BRAT 中更新。
 
 ## 已知边界
 

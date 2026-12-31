@@ -15,11 +15,11 @@ test('parses multiple checkbox tasks in one file into project hierarchy', () => 
     '',
     '## 当前行动',
     '',
-    '- [ ] 需求：落实首批排期 📅 2026-12-30 #需求',
-    '  - [ ] 确认 8 个模块主R / backup 名单',
-    '  - [ ] 在 Team 建首批排期 ⏳ 2026-12-29',
-    '    - [x] 输出排期表',
-    '- [x] 需求：完成真实回算',
+    '- [ ] 需求：完成首页改版 📅 2026-12-30 #需求',
+    '  - [ ] 确认各页面负责人',
+    '  - [ ] 输出改版排期 ⏳ 2026-12-29',
+    '    - [x] 定稿视觉稿',
+    '- [x] 需求：上线新版本',
     '',
     '```md',
     '- [ ] 代码块里的示例不算任务',
@@ -42,7 +42,7 @@ test('parses multiple checkbox tasks in one file into project hierarchy', () => 
   assert.equal(requirements.length, 3);
   assert.deepEqual(
     requirements.map((task) => task.displayText),
-    ['需求：落实首批排期', '需求：完成真实回算', '需求：整理复盘'],
+    ['需求：完成首页改版', '需求：上线新版本', '需求：整理复盘'],
   );
 
   const first = requirements[0];
@@ -66,7 +66,7 @@ test('parses multiple checkbox tasks in one file into project hierarchy', () => 
   assert.equal(children[1]?.start, '2026-12-29');
   assert.equal(children[1]?.depth, 1);
 
-  const grandchild = note.tasks.find((task) => task.displayText === '输出排期表');
+  const grandchild = note.tasks.find((task) => task.displayText === '定稿视觉稿');
   assert.ok(grandchild);
   assert.equal(grandchild.checked, true);
   assert.equal(grandchild.depth, 2);

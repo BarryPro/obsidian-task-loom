@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.1 — 2026-12-31
+
+- Added screenshots of the hierarchy list, requirement board, calendar, timeline, preview drawer and mobile board to the README (`assets/screenshots/`). All screenshots were captured from a synthetic demo vault and contain no real notes or personal data.
+- The release workflow now extracts the matching `## <version>` section from `CHANGELOG.md` and uses it as the GitHub Release body; a missing or empty section fails the release. Release notes for all earlier versions were backfilled from the same changelog.
+- Replaced example project names and personal vault paths in the README, settings help text and tests with generic examples.
+
 ## 1.12.0 — 2026-12-31
 
 - Dragging across days in the calendar now opens an inline task-name input directly inside the selected range instead of jumping to a modal. Type the title and press `Enter` (or the check button) to create it in the start-date daily note; press `Esc` (or the cancel button) to discard the draft.
