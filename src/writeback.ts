@@ -7,6 +7,7 @@ import {
 import type { QuadrantId } from './quadrant.ts';
 import {
   formatTimeToken,
+  hasMultiDayDateRange,
   normalizeEndTimeText,
   normalizeTimeText,
   parseTaskTimePrefix,
@@ -14,7 +15,7 @@ import {
 } from './time.ts';
 
 const CHECKBOX_RE = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([^\]])(\])/;
-const DUE_TOKEN_RE = /\s*📅\s*\d{4}-\d{2}-\d{2}/gu;
+const DATE_TOKEN_RE = /\s*(?:📅|⏳|🛫)\s*\d{4}-\d{2}-\d{2}/gu;
 const BLOCK_ID_RE = /(\s+\^[A-Za-z0-9-]+)\s*$/;
 const INDENT_RE = /^[ \t]*/;
 const TASK_HEAD_RE = /^(\s*(?:[-*+]|\d+[.)])\s+\[[^\]]\])\s*(.*)$/;
@@ -40,9 +41,39 @@ export function setDueDateInLine(line: string, date: string | null): string | nu
     ? line.slice(0, line.length - blockIdMatch[0].length)
     : line;
 
-  const cleaned = withoutBlockId.replace(DUE_TOKEN_RE, '').replace(/\s+$/u, '');
+  const cleaned = withoutBlockId.replace(DATE_TOKEN_RE, '').replace(/\s+$/u, '');
   const updated = date === null ? cleaned : `${cleaned} 📅 ${date}`;
   return `${updated}${blockId}`;
+}
+
+export function setDateRangeInLine(
+  line: string,
+  startDate: string | null,
+  endDate: string | null,
+): string | null {
+  if (!isValidTaskLine(line)) return null;
+  if (startDate !== null && !isValidIsoDate(startDate)) return null;
+  if (endDate !== null && !isValidIsoDate(endDate)) return null;
+
+  const blockIdMatch = BLOCK_ID_RE.exec(line);
+  const blockId = blockIdMatch?.[1] ?? '';
+  const withoutBlockId = blockIdMatch
+    ? line.slice(0, line.length - blockIdMatch[0].length)
+    : line;
+  const cleaned = withoutBlockId.replace(DATE_TOKEN_RE, '').replace(/\s+$/u, '');
+
+  if (endDate === null) {
+    if (startDate !== null) return null;
+    return `${cleaned}${blockId}`;
+  }
+
+  if (startDate !== null) {
+    if (startDate > endDate) return null;
+    if (startDate < endDate) {
+      return `${cleaned} ⏳ ${startDate} 📅 ${endDate}${blockId}`;
+    }
+  }
+  return `${cleaned} 📅 ${endDate}${blockId}`;
 }
 
 export function setTimeInLine(
@@ -70,11 +101,38 @@ export function setTimeInLine(
     if (!normalizedEnd) return null;
     const startMinutes = timeToMinutes(normalizedStart);
     const endMinutes = timeToMinutes(normalizedEnd);
-    if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) return null;
+    const allowOvernight = hasMultiDayDateRange(line);
+    if (
+      startMinutes === null
+      || endMinutes === null
+      || (!allowOvernight && endMinutes <= startMinutes)
+    ) {
+      return null;
+    }
   }
 
   const token = formatTimeToken(normalizedStart, normalizedEnd);
   return rest ? `${head} ${token} ${rest}` : `${head} ${token}`;
+}
+
+export interface SchedulePatch {
+  startDate: string | null;
+  endDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+}
+
+export function setScheduleInLine(
+  line: string,
+  patch: SchedulePatch,
+): string | null {
+  let next = line;
+  if (patch.startDate !== null || patch.endDate !== null || line.match(/(?:📅|⏳|🛫)/u)) {
+    const dated = setDateRangeInLine(next, patch.startDate, patch.endDate);
+    if (dated === null) return null;
+    next = dated;
+  }
+  return setTimeInLine(next, patch.startTime, patch.endTime);
 }
 
 export function setQuadrantInLine(
@@ -114,6 +172,14 @@ export function removeTaskBlock(
   targetLineIndex: number,
   expectedLine: string,
 ): string | null {
+  return extractTaskBlock(content, targetLineIndex, expectedLine)?.content ?? null;
+}
+
+export function extractTaskBlock(
+  content: string,
+  targetLineIndex: number,
+  expectedLine: string,
+): { content: string; block: string[] } | null {
   const eol = content.includes('\r\n') ? '\r\n' : '\n';
   const lines = content.split(/\r?\n/);
   const index = locateLine(lines, targetLineIndex, expectedLine);
@@ -136,7 +202,10 @@ export function removeTaskBlock(
     scan += 1;
   }
 
-  return [...lines.slice(0, index), ...lines.slice(lastIncluded + 1)].join(eol);
+  return {
+    content: [...lines.slice(0, index), ...lines.slice(lastIncluded + 1)].join(eol),
+    block: lines.slice(index, lastIncluded + 1),
+  };
 }
 
 function locateLine(

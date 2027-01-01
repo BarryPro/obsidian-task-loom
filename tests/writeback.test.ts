@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   clearQuadrantInLine,
+  extractTaskBlock,
   removeTaskBlock,
   rewriteLine,
+  setDateRangeInLine,
   setQuadrantInLine,
   setDueDateInLine,
+  setScheduleInLine,
   setTimeInLine,
   toggleCheckboxInLine,
 } from '../src/writeback.ts';
@@ -86,6 +89,85 @@ test('adds, replaces and clears a leading time range', () => {
   assert.equal(setTimeInLine('- [ ] task', '10:00', '09:00'), null);
   assert.equal(setTimeInLine('- [ ] task', '25:00', null), null);
   assert.equal(setTimeInLine('not a task', '09:00', '10:00'), null);
+});
+
+test('edits date ranges between single-day and multi-day', () => {
+  assert.equal(
+    setDateRangeInLine('- [ ] 需求一', '2027-01-01', '2027-01-01'),
+    '- [ ] 需求一 📅 2027-01-01',
+  );
+  assert.equal(
+    setDateRangeInLine('- [ ] 需求一 📅 2027-01-01', '2027-01-01', '2027-01-03'),
+    '- [ ] 需求一 ⏳ 2027-01-01 📅 2027-01-03',
+  );
+  assert.equal(
+    setDateRangeInLine('- [ ] 需求一 ⏳ 2027-01-01 📅 2027-01-03', null, '2027-01-02'),
+    '- [ ] 需求一 📅 2027-01-02',
+  );
+  assert.equal(
+    setDueDateInLine('- [ ] 需求一 ⏳ 2027-01-01 📅 2027-01-03', '2027-01-04'),
+    '- [ ] 需求一 📅 2027-01-04',
+  );
+  assert.equal(
+    setDateRangeInLine('- [ ] 需求一 📅 2027-01-01 ^block-1', null, null),
+    '- [ ] 需求一 ^block-1',
+  );
+  assert.equal(setDateRangeInLine('- [ ] 任务', '2027-01-03', '2027-01-01'), null);
+  assert.equal(setDateRangeInLine('- [ ] 任务', null, '2027-02-30'), null);
+});
+
+test('writes a complete date and time range in one pass', () => {
+  assert.equal(
+    setScheduleInLine('- [ ] 09:00–10:00 任务一 📅 2027-01-01', {
+      startDate: '2027-01-01',
+      endDate: '2027-01-03',
+      startTime: '13:45',
+      endTime: '15:30',
+    }),
+    '- [ ] 13:45–15:30 任务一 ⏳ 2027-01-01 📅 2027-01-03',
+  );
+  assert.equal(
+    setScheduleInLine('- [ ] 13:45–15:30 任务一 ⏳ 2027-01-01 📅 2027-01-03', {
+      startDate: null,
+      endDate: '2027-01-03',
+      startTime: null,
+      endTime: null,
+    }),
+    '- [ ] 任务一 📅 2027-01-03',
+  );
+  assert.equal(
+    setScheduleInLine('- [ ] 任务一 ⏳ 2027-01-01 📅 2027-01-02', {
+      startDate: '2027-01-01',
+      endDate: '2027-01-02',
+      startTime: '23:00',
+      endTime: '01:00',
+    }),
+    '- [ ] 23:00–01:00 任务一 ⏳ 2027-01-01 📅 2027-01-02',
+  );
+  assert.equal(
+    setScheduleInLine('- [ ] 任务一 📅 2027-01-01', {
+      startDate: '2027-01-01',
+      endDate: '2027-01-01',
+      startTime: '23:00',
+      endTime: '01:00',
+    }),
+    null,
+  );
+});
+
+test('extracts a task block while removing it from the source note', () => {
+  const content = [
+    '### Logseq & #Todo',
+    '- [ ] 需求一',
+    '  - [ ] checklist 1',
+    '- [ ] 需求二',
+  ].join('\n');
+  const extracted = extractTaskBlock(content, 1, '- [ ] 需求一');
+  assert.deepEqual(extracted, {
+    content: '### Logseq & #Todo\n- [ ] 需求二',
+    block: ['- [ ] 需求一', '  - [ ] checklist 1'],
+  });
+  assert.equal(extractTaskBlock(content, 1, '- [ ] stale'), null);
 });
 
 test('rewrites only the matching line and preserves CRLF', () => {

@@ -64,7 +64,10 @@ export function clampMinutes(minutes: number, min = 0, max = DAY_PLAN_MAX_END_MI
   return Math.max(min, Math.min(max, Math.round(minutes)));
 }
 
-export function parseTaskTimePrefix(text: string): TaskTimePrefix | null {
+export function parseTaskTimePrefix(
+  text: string,
+  allowOvernight = false,
+): TaskTimePrefix | null {
   const match = TIME_PREFIX_RE.exec(text);
   if (!match?.[1] || !match[2]) return null;
   const start = normalizeTimeText(`${match[1]}:${match[2]}`);
@@ -76,22 +79,35 @@ export function parseTaskTimePrefix(text: string): TaskTimePrefix | null {
   const end = normalizeEndTimeText(`${match[3]}:${match[4]}`);
   const startMinutes = timeToMinutes(start);
   const endMinutes = end === null ? null : timeToMinutes(end);
-  if (end === null || startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
+  if (
+    end === null
+    || startMinutes === null
+    || endMinutes === null
+    || (!allowOvernight && endMinutes <= startMinutes)
+  ) {
     return { start, end: null, length: startLength };
   }
   return { start, end, length: match[0].length };
 }
 
 export function parseTaskTime(text: string): TaskTime {
-  const prefix = parseTaskTimePrefix(text);
+  const prefix = parseTaskTimePrefix(text, hasMultiDayDateRange(text));
   return {
     start: prefix?.start ?? null,
     end: prefix?.end ?? null,
   };
 }
 
-export function stripTimePrefix(text: string): string {
-  const prefix = parseTaskTimePrefix(text);
+export function hasMultiDayDateRange(text: string): boolean {
+  const startMatch = /(?:⏳|🛫)\s*(\d{4}-\d{2}-\d{2})/u.exec(text);
+  const dueMatch = /📅\s*(\d{4}-\d{2}-\d{2})/u.exec(text);
+  const start = startMatch?.[1] ?? null;
+  const due = dueMatch?.[1] ?? null;
+  return Boolean(start && due && start < due);
+}
+
+export function stripTimePrefix(text: string, allowOvernight = false): string {
+  const prefix = parseTaskTimePrefix(text, allowOvernight);
   if (!prefix) return text;
   return text.slice(prefix.length).trimStart();
 }

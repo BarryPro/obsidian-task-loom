@@ -80,6 +80,14 @@ export function insertDailyTodoTask(
   const { first, rest } = splitCaptureText(text);
   const block = [`- [ ] ${first}`.trimEnd()];
   for (const line of rest) block.push(line.trim() ? `\t${line}` : '\t');
+  return insertDailyTaskBlock(content, block, heading);
+}
+
+export function insertDailyTaskBlock(
+  content: string,
+  block: string[],
+  heading: RegExp = /^#{2,6}\s+.*Logseq\s*&\s*#Todo\b/i,
+): string {
   const inserted = insertAfterHeading(content, heading, block);
   if (inserted !== null) return inserted;
   return appendBlock(content, ['### Logseq & #Todo', '', ...block]);

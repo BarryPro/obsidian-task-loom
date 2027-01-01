@@ -7003,6 +7003,9 @@ body.is-mobile .pl-calendar-layout {
   background: color-mix(in srgb, var(--pl-accent) 13%, var(--background-primary));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.07);
   cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
   transition: background 0.12s ease, box-shadow 0.12s ease;
 }
 
@@ -7020,9 +7023,95 @@ body.is-mobile .pl-calendar-layout {
   opacity: 0.35;
 }
 
+.pl-day-block.is-moving {
+  z-index: 9;
+  opacity: 0.96;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  cursor: grabbing;
+  transition: none;
+}
+
 .pl-day-block.is-resizing {
   z-index: 7;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  transition: none;
+}
+
+.pl-day-grid.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pl-day-drop-preview {
+  position: absolute;
+  left: calc(var(--pl-day-gutter) + 1px);
+  right: 2px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 6px;
+  overflow: hidden;
+  border: 1.5px dashed var(--interactive-accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
+  pointer-events: none;
+}
+
+.pl-day-drop-preview.is-hidden {
+  display: none;
+}
+
+.pl-day-drop-preview-label {
+  color: var(--interactive-accent);
+  font-size: 10px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.pl-day-drop-preview-title {
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: 11px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-day-drag-ghost,
+.pl-day-drag-badge {
+  position: fixed;
+  z-index: 9999;
+  max-width: 220px;
+  overflow: hidden;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-day-drag-ghost {
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--pl-accent) 55%, var(--pl-border-soft));
+  border-radius: 7px;
+  background: var(--background-primary);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  color: var(--text-normal);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.3;
+}
+
+.pl-day-drag-badge {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent, #fff);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
 }
 
 .pl-day-block-head {
@@ -7130,12 +7219,15 @@ body.is-mobile .pl-calendar-layout {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 7px;
+  z-index: 3;
+  height: 10px;
   cursor: ns-resize;
   opacity: 0;
+  touch-action: none;
 }
 
-.pl-day-block:hover .pl-day-resize {
+.pl-day-block:hover .pl-day-resize,
+.pl-day-block.is-resizing .pl-day-resize {
   opacity: 1;
 }
 
@@ -7192,7 +7284,14 @@ body.is-mobile .pl-calendar-layout {
   }
 
   .pl-day-resize {
-    display: none;
+    height: 16px;
+    opacity: 0.9;
+  }
+
+  .pl-day-resize::after {
+    bottom: 2px;
+    width: 26px;
+    height: 4px;
   }
 }
 
@@ -7268,6 +7367,43 @@ body.is-mobile .pl-calendar-layout {
   min-width: 0;
 }
 
+.pl-time-dates-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.pl-date-modal .pl-time-date-quick {
+  flex-direction: row;
+  align-items: center;
+  padding: 5px 9px;
+  font-size: 11.5px;
+}
+
+.pl-time-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--pl-border-soft);
+}
+
+.pl-time-secondary .pl-btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.pl-time-secondary .pl-time-clear {
+  margin-right: 0;
+}
+
+.pl-time-secondary .pl-time-delete {
+  margin-left: auto;
+}
+
 .pl-time-durations {
   display: flex;
   flex-wrap: wrap;
@@ -7301,6 +7437,18 @@ body.is-mobile .pl-calendar-layout {
   .pl-time-row .pl-date-input {
     height: 46px;
     font-size: 16px;
+  }
+
+  .pl-date-modal .pl-time-date-quick {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .pl-time-secondary .pl-btn {
+    height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
   }
 
   .pl-date-modal .pl-time-duration {

@@ -5,10 +5,13 @@ import {
   collectDayTasks,
   countDayPlanStats,
   defaultTimeRange,
+  durationBetweenDateTimes,
+  endDateTimeFor,
   isSingleDayProjectTask,
   moveTimeTarget,
   placeTimeTarget,
   resizeTimeTarget,
+  resolveTaskTime,
   selectionRangeFromDrag,
   sortUntimedDayTasks,
 } from '../src/day-plan.ts';
@@ -100,9 +103,91 @@ test('collects the day note tasks plus single-day project tasks', () => {
     'daily-timed-child',
     'project-due',
     'project-start-only',
+    'project-range',
   ]);
   assert.equal(isSingleDayProjectTask(tasks[4]!, '2026-12-31'), true);
   assert.equal(isSingleDayProjectTask(tasks[6]!, '2026-12-31'), false);
+});
+
+test('keeps multi-day tasks visible on each day in their range', () => {
+  const tasks = [
+    makeTask({
+      id: 'project-range',
+      source: 'project',
+      project: '项目甲',
+      dailyDate: undefined,
+      start: '2026-12-30',
+      due: '2027-01-01',
+      timeStart: '13:45',
+      timeEnd: '15:30',
+    }),
+    makeTask({
+      id: 'daily-range',
+      dailyDate: '2026-12-30',
+      start: '2026-12-30',
+      due: '2027-01-01',
+      timeStart: '09:00',
+      timeEnd: '10:00',
+    }),
+    makeTask({
+      id: 'outside',
+      dailyDate: '2026-12-29',
+    }),
+  ];
+  assert.deepEqual(
+    collectDayTasks(tasks, '2026-12-31').map((task) => task.id),
+    ['project-range', 'daily-range'],
+  );
+  assert.deepEqual(
+    collectDayTasks(tasks, '2027-01-01').map((task) => task.id),
+    ['project-range', 'daily-range'],
+  );
+  assert.deepEqual(
+    collectDayTasks(tasks, '2026-12-29').map((task) => task.id),
+    ['outside'],
+  );
+});
+
+test('resolves overnight cross-day times on start and end dates', () => {
+  const task = makeTask({
+    id: 'overnight',
+    source: 'project',
+    start: '2026-12-31',
+    due: '2027-01-01',
+    timeStart: '23:00',
+    timeEnd: '01:00',
+  });
+  assert.deepEqual(resolveTaskTime(task, 30, '2026-12-31'), {
+    startMin: 23 * 60,
+    endMin: 24 * 60,
+  });
+  assert.deepEqual(resolveTaskTime(task, 30, '2027-01-01'), {
+    startMin: 0,
+    endMin: 60,
+  });
+  const layout = buildDayPlan([task], '2027-01-01', 8 * 60, 24 * 60, 30);
+  assert.equal(layout.windowStartMin, 0);
+  assert.equal(layout.blocks[0]?.startMin, 0);
+  assert.equal(layout.blocks[0]?.endMin, 60);
+});
+
+test('computes cross-day durations and end dates', () => {
+  assert.equal(
+    durationBetweenDateTimes('2026-12-31', '22:00', '2027-01-01', '01:30'),
+    210,
+  );
+  assert.equal(
+    durationBetweenDateTimes('2026-12-31', '10:00', '2026-12-31', '09:00'),
+    null,
+  );
+  assert.deepEqual(endDateTimeFor('2026-12-31', '23:00', 120), {
+    endDate: '2027-01-01',
+    endTime: '01:00',
+  });
+  assert.deepEqual(endDateTimeFor('2026-12-31', '09:00', 90), {
+    endDate: '2026-12-31',
+    endTime: '10:30',
+  });
 });
 
 test('lays out overlapping blocks in lanes and reuses freed lanes', () => {

@@ -10,7 +10,6 @@ import {
 } from './dates.ts';
 import { CalendarCreateModal } from './calendar-create-modal.ts';
 import { resolveDailyNotesConfig } from './daily-config.ts';
-import { DatePickerModal } from './date-modal.ts';
 import { isChinese, t } from './i18n.ts';
 import { isRequirement } from './parser.ts';
 import { PreviewDrawer } from './preview-drawer.ts';
@@ -626,17 +625,10 @@ export class TaskLoomView extends ItemView {
   }
 
   private openDatePicker(task: TaskNode): void {
-    new DatePickerModal(this.app, {
+    this.plugin.openTaskTimeModal(
       task,
-      initialDate: task.due
-        ?? (this.viewMode === 'calendar' ? this.selectedDate : undefined),
-      onPick: async (date) => {
-        await this.plugin.setTaskDue(task, date);
-      },
-      onDelete: () => {
-        this.plugin.confirmDeleteTask(task);
-      },
-    }).open();
+      task.due ?? task.start ?? (this.viewMode === 'calendar' ? this.selectedDate : undefined),
+    );
   }
 
   private openSchedulePicker(dateIso: string, candidates: TaskNode[]): void {

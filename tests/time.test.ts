@@ -75,6 +75,21 @@ test('keeps the original text when a range has an invalid end', () => {
   assert.equal(stripTimePrefix('23:00–01:00 夜班'), '–01:00 夜班');
 });
 
+test('allows overnight times when the task spans multiple days', () => {
+  assert.deepEqual(
+    parseTaskTimePrefix('23:00–01:00 夜班', true),
+    { start: '23:00', end: '01:00', length: 11 },
+  );
+  assert.deepEqual(
+    parseTaskTime('23:00–01:00 夜班 ⏳ 2026-12-31 📅 2027-01-01'),
+    { start: '23:00', end: '01:00' },
+  );
+  assert.deepEqual(
+    parseTaskTime('23:00–01:00 夜班 📅 2026-12-31'),
+    { start: '23:00', end: null },
+  );
+});
+
 test('strips only the leading time token from titles', () => {
   assert.equal(stripTimePrefix('09:10–11:40 逛植物馆'), '逛植物馆');
   assert.equal(stripTimePrefix('08:30 民宿早餐'), '民宿早餐');

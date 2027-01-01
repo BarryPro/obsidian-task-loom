@@ -4,6 +4,7 @@ import {
   appendThinoMemo,
   defaultDailySkeleton,
   fillDailyTemplate,
+  insertDailyTaskBlock,
   insertDailyScheduledTask,
   insertDailyTodoTask,
   insertProjectRequirement,
@@ -15,10 +16,12 @@ import { dailyNotePathFor, resolveDailyNotesConfig } from './daily-config.ts';
 import { normalizeDailyNotesRange } from './daily.ts';
 import { defaultTimeRange } from './day-plan.ts';
 import { DayPlanTaskModal } from './day-plan-modal.ts';
+import type { DayPlanTimePayload } from './day-plan-modal.ts';
 import { DayPlanView, VIEW_TYPE_TASK_LOOM_DAY } from './day-plan-view.ts';
 import { DeleteTaskModal } from './delete-task-modal.ts';
 import {
   bucketDropDate,
+  formatTaskSchedule,
   formatShortDate,
   isValidIsoDate,
   normalizeThisWeekMode,
@@ -59,11 +62,14 @@ import type {
 } from './types.ts';
 import { TaskLoomView, VIEW_TYPE_TASK_LOOM } from './view.ts';
 import {
+  extractTaskBlock,
   removeTaskBlock,
   clearQuadrantInLine,
   rewriteLine,
+  setDateRangeInLine,
   setQuadrantInLine,
   setDueDateInLine,
+  setScheduleInLine,
   setTimeInLine,
   toggleCheckboxInLine,
 } from './writeback.ts';
@@ -241,6 +247,9 @@ export default class TaskLoomPlugin extends Plugin {
     end: string | null,
     dueDate?: string,
   ): Promise<boolean> {
+    const allowOvernight = Boolean(
+      task.start && task.due && task.start < task.due,
+    );
     if (start !== null) {
       const normalizedStart = normalizeTimeText(start);
       if (!normalizedStart) {
@@ -251,7 +260,12 @@ export default class TaskLoomPlugin extends Plugin {
         const normalizedEnd = normalizeEndTimeText(end);
         const startMinutes = timeToMinutes(normalizedStart);
         const endMinutes = normalizedEnd === null ? null : timeToMinutes(normalizedEnd);
-        if (normalizedEnd === null || startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
+        if (
+          normalizedEnd === null
+          || startMinutes === null
+          || endMinutes === null
+          || (!allowOvernight && endMinutes <= startMinutes)
+        ) {
           new Notice(t('结束时间需要晚于开始时间。', 'The end time must be after the start time.'));
           return false;
         }
@@ -273,26 +287,186 @@ export default class TaskLoomPlugin extends Plugin {
     );
   }
 
+  async setTaskDateRange(
+    task: TaskNode,
+    startDate: string | null,
+    endDate: string | null,
+  ): Promise<boolean> {
+    if (startDate !== null && !isValidIsoDate(startDate)) {
+      new Notice(t('日期格式无效。', 'Invalid date.'));
+      return false;
+    }
+    if (endDate !== null && !isValidIsoDate(endDate)) {
+      new Notice(t('日期格式无效。', 'Invalid date.'));
+      return false;
+    }
+    if (endDate === null && startDate !== null) {
+      new Notice(t('请同时填写开始和结束日期。', 'Enter both the start and end date.'));
+      return false;
+    }
+    if (startDate !== null && endDate !== null && startDate > endDate) {
+      new Notice(t('结束日期不能早于开始日期。', 'The end date cannot be earlier than the start date.'));
+      return false;
+    }
+    return this.updateTaskLine(
+      task,
+      (line) => setDateRangeInLine(line, startDate, endDate),
+      t('更新日期范围失败', 'Could not update the date range'),
+    );
+  }
+
+  async setTaskSchedule(
+    task: TaskNode,
+    payload: DayPlanTimePayload,
+  ): Promise<boolean> {
+    const { startDate, endDate } = payload;
+    if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate)) {
+      new Notice(t('日期格式无效。', 'Invalid date.'));
+      return false;
+    }
+    if (startDate > endDate) {
+      new Notice(t('结束日期不能早于开始日期。', 'The end date cannot be earlier than the start date.'));
+      return false;
+    }
+    const rawStart = payload.start?.trim() ?? '';
+    const rawEnd = payload.end?.trim() ?? '';
+    let startTime: string | null = null;
+    let endTime: string | null = null;
+    if (rawStart || rawEnd) {
+      if (!rawStart) {
+        new Notice(t('填写结束时间前，请先填写开始时间。', 'Enter a start time before the end time.'));
+        return false;
+      }
+      startTime = normalizeTimeText(rawStart);
+      if (!startTime) {
+        new Notice(t('开始时间格式无效。', 'Invalid start time.'));
+        return false;
+      }
+      endTime = rawEnd
+        ? normalizeEndTimeText(rawEnd)
+        : endTimeFor(startTime, this.settings.dayPlanDefaultMinutes);
+      if (!endTime) {
+        new Notice(t('结束时间格式无效。', 'Invalid end time.'));
+        return false;
+      }
+      if (startDate === endDate) {
+        const startMinutes = timeToMinutes(startTime);
+        const endMinutes = timeToMinutes(endTime);
+        if (
+          startMinutes === null
+          || endMinutes === null
+          || endMinutes <= startMinutes
+        ) {
+          new Notice(t('同一天的结束时间需要晚于开始时间。', 'On the same day, the end time must be after the start time.'));
+          return false;
+        }
+      }
+    }
+
+    const preservingDailyDate = task.source === 'daily'
+      && !task.start
+      && !task.due
+      && startDate === endDate
+      && startDate === task.dailyDate;
+    const patch = {
+      startDate: preservingDailyDate ? null : (startDate < endDate ? startDate : null),
+      endDate: preservingDailyDate ? null : endDate,
+      startTime,
+      endTime,
+    };
+
+    if (
+      task.source === 'daily'
+      && task.dailyDate
+      && task.dailyDate !== startDate
+    ) {
+      return this.moveDailyTask(task, startDate, patch);
+    }
+    return this.updateTaskLine(
+      task,
+      (line) => setScheduleInLine(line, patch),
+      t('更新时间范围失败', 'Could not update the time range'),
+    );
+  }
+
+  private async moveDailyTask(
+    task: TaskNode,
+    targetDate: string,
+    patch: {
+      startDate: string | null;
+      endDate: string | null;
+      startTime: string | null;
+      endTime: string | null;
+    },
+  ): Promise<boolean> {
+    const source = this.app.vault.getAbstractFileByPath(task.filePath);
+    if (!(source instanceof TFile)) {
+      new Notice(t('找不到原笔记，可能已被移动或删除。', 'The source note was moved or deleted.'));
+      return false;
+    }
+    const updatedFirst = setScheduleInLine(task.rawLine, patch);
+    if (updatedFirst === null) {
+      new Notice(t('更新时间范围失败，请检查输入。', 'Could not update the time range. Check the input.'));
+      return false;
+    }
+    let originalBlock: string[] | null = null;
+    try {
+      await this.app.vault.process(source, (content) => {
+        const extracted = extractTaskBlock(content, task.line, task.rawLine);
+        if (!extracted) throw new Error('Task line changed or could not be found');
+        originalBlock = extracted.block;
+        return extracted.content;
+      });
+      if (!originalBlock) throw new Error('Task block was not extracted');
+      const block = [updatedFirst, ...(originalBlock as string[]).slice(1)];
+      const targetFile = await this.ensureDailyNote(targetDate);
+      await this.app.vault.process(targetFile, (content) =>
+        insertDailyTaskBlock(content, block));
+      await this.store.rebuild();
+      return true;
+    } catch (error) {
+      console.error('Task Loom: moving daily task failed', error);
+      new Notice(t(
+        '移动任务失败：任务所在行已变化，请刷新后重试。',
+        'Could not move the task: the task line changed. Refresh and try again.',
+      ));
+      if (originalBlock) {
+        try {
+          await this.app.vault.process(source, (content) =>
+            insertDailyTaskBlock(content, originalBlock as string[]));
+        } catch (rollbackError) {
+          console.error('Task Loom: rollback failed', rollbackError);
+        }
+      }
+      void this.store.rebuild();
+      return false;
+    }
+  }
+
   openTaskTimeModal(task: TaskNode, date?: string): void {
     const targetDate = date ?? task.dailyDate ?? task.due ?? task.start ?? todayIso();
-    const fallback = defaultTimeRange(
-      targetDate,
-      todayIso(),
-      this.settings.dayPlanDefaultMinutes,
-    );
-    const start = task.timeStart ?? fallback.start;
-    const end = task.timeEnd ?? endTimeFor(start, this.settings.dayPlanDefaultMinutes);
-    const needsDueDate = task.source === 'project' && !task.due && !task.start;
+    const rawStartDate = task.start ?? task.due ?? task.dailyDate ?? targetDate;
+    const rawEndDate = task.due ?? task.start ?? task.dailyDate ?? targetDate;
+    const startDate = rawStartDate <= rawEndDate ? rawStartDate : rawEndDate;
+    const endDate = rawStartDate <= rawEndDate ? rawEndDate : rawStartDate;
+    const start = task.timeStart ?? '';
+    const end = task.timeEnd
+      ?? (task.timeStart ? endTimeFor(task.timeStart, this.settings.dayPlanDefaultMinutes) : '');
     new DayPlanTaskModal(this.app, {
-      date: targetDate,
       mode: 'edit',
-      taskTitle: stripTimePrefix(task.displayText) || t('（未命名任务）', '(Untitled task)'),
+      initialStartDate: startDate,
+      initialEndDate: endDate,
+      taskTitle: stripTimePrefix(
+        task.displayText,
+        Boolean(task.start && task.due && task.start < task.due),
+      ) || t('（未命名任务）', '(Untitled task)'),
       initialStart: start,
       initialEnd: end,
       defaultMinutes: this.settings.dayPlanDefaultMinutes,
-      onSubmit: async ({ start: nextStart, end: nextEnd }) =>
-        this.setTaskTime(task, nextStart, nextEnd, needsDueDate ? targetDate : undefined),
+      onSubmit: async (payload) => this.setTaskSchedule(task, payload),
       onClearTime: async () => this.setTaskTime(task, null, null),
+      onClearDates: async () => this.setTaskDateRange(task, null, null),
+      onDelete: () => this.confirmDeleteTask(task),
     }).open();
   }
 
@@ -306,14 +480,21 @@ export default class TaskLoomPlugin extends Plugin {
     const end = normalizeEndTimeText(prefill?.end ?? '')
       ?? endTimeFor(start, this.settings.dayPlanDefaultMinutes);
     new DayPlanTaskModal(this.app, {
-      date,
       mode: 'create',
+      initialStartDate: date,
+      initialEndDate: date,
       initialTitle: prefill?.title ?? '',
       initialStart: start,
       initialEnd: end,
       defaultMinutes: this.settings.dayPlanDefaultMinutes,
-      onSubmit: async ({ title, start: nextStart, end: nextEnd }) =>
-        this.createDayPlanTask(date, title, nextStart, nextEnd),
+      onSubmit: async ({ title, startDate, endDate, start: nextStart, end: nextEnd }) =>
+        this.createDayPlanTask(
+          startDate,
+          title,
+          nextStart ?? '',
+          nextEnd ?? '',
+          endDate,
+        ),
     }).open();
   }
 
@@ -322,26 +503,32 @@ export default class TaskLoomPlugin extends Plugin {
     title: string,
     start: string,
     end: string,
+    endDate: string = date,
   ): Promise<boolean> {
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       new Notice(t('请输入任务名称。', 'Enter a task title.'));
       return false;
     }
-    if (!isValidIsoDate(date)) {
+    if (!isValidIsoDate(date) || !isValidIsoDate(endDate)) {
       new Notice(t('日期格式无效。', 'Invalid date.'));
+      return false;
+    }
+    if (date > endDate) {
+      new Notice(t('结束日期不能早于开始日期。', 'The end date cannot be earlier than the start date.'));
       return false;
     }
     const normalizedStart = normalizeTimeText(start);
     const normalizedEnd = normalizeEndTimeText(end);
     const startMinutes = normalizedStart === null ? null : timeToMinutes(normalizedStart);
     const endMinutes = normalizedEnd === null ? null : timeToMinutes(normalizedEnd);
+    const crossDay = date < endDate;
     if (
       normalizedStart === null
       || normalizedEnd === null
       || startMinutes === null
       || endMinutes === null
-      || endMinutes <= startMinutes
+      || (!crossDay && endMinutes <= startMinutes)
     ) {
       new Notice(t('起止时间无效。', 'Invalid start or end time.'));
       return false;
@@ -349,13 +536,17 @@ export default class TaskLoomPlugin extends Plugin {
     try {
       const file = await this.ensureDailyNote(date);
       const token = formatTimeToken(normalizedStart, normalizedEnd);
+      const markers = crossDay ? ` ${formatTaskSchedule(date, endDate)}` : '';
       await this.app.vault.process(file, (content) =>
-        insertDailyTodoTask(content, `${token} ${cleanTitle}`));
+        insertDailyTodoTask(content, `${token} ${cleanTitle}${markers}`));
       await this.store.rebuild();
+      const rangeLabel = crossDay
+        ? `${formatShortDate(date)} → ${formatShortDate(endDate)}`
+        : formatShortDate(date);
       new Notice(
         t(
-          `已安排「${cleanTitle}」到 ${formatShortDate(date)} ${token}`,
-          `Scheduled "${cleanTitle}" on ${formatShortDate(date)} ${token}`,
+          `已安排「${cleanTitle}」到 ${rangeLabel} ${token}`,
+          `Scheduled "${cleanTitle}" on ${rangeLabel} ${token}`,
         ),
       );
       return true;

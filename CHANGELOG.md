@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.19.0 — 2027-01-01
+
+- **Date range editing**: the task time modal now edits start date, end date, start time, and end time together. Change the end date after the start date to turn a single-day task into a cross-day range (`⏳ start 📅 end`), or set the dates equal to return to a single `📅` date. Works from day plan tasks and from calendar / timeline / list / board task clicks and menus.
+- Cross-day tasks support overnight time ranges such as `23:00–01:00`; duration buttons and the today / tomorrow / next Monday / same-day shortcuts update dates and times together. Moving a daily task's start date to another day moves the task block to that day's daily note.
+- Cross-day tasks now appear on every day in their date range in the Day plan sidebar, with a date-range label on the block; overnight tasks render on the start day (`HH:MM–24:00`) and end day (`00:00–HH:MM`).
+- **Smoother Day plan timeline drag / resize**: replaced native HTML5 drag with pointer-based interactions that move or resize the block live, snap to 15 minutes, show a floating time badge, auto-scroll near the top / bottom edges, and only write on release. Clicking without moving still opens the time modal.
+- Touch devices now support long-press drag for timed and unscheduled tasks and a persistently visible resize handle, with page scrolling preserved until the long press activates.
+
 ## 1.18.1 — 2026-12-31
 
 - Updated the plugin manifest description to include the quadrant matrix, quarter review and year timeline views.

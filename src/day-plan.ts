@@ -1,4 +1,5 @@
 import type { TaskNode } from './types.ts';
+import { addDays, diffDays } from './dates.ts';
 import {
   DAY_PLAN_MAX_END_MINUTES,
   DAY_PLAN_MINUTES_PER_DAY,
@@ -38,12 +39,20 @@ export function isSingleDayProjectTask(task: TaskNode, date: string): boolean {
   return (task.due ?? task.start) === date;
 }
 
+export function taskOccursOnDay(task: TaskNode, date: string): boolean {
+  const start = task.start ?? task.due;
+  const end = task.due ?? task.start;
+  if (start && end) {
+    if (start < end) return date >= start && date <= end;
+    return date === end;
+  }
+  return task.source === 'daily' && task.dailyDate === date;
+}
+
 export function collectDayTasks(tasks: TaskNode[], date: string): TaskNode[] {
   const result: TaskNode[] = [];
   for (const task of tasks) {
-    const belongs = task.source === 'daily'
-      ? task.dailyDate === date
-      : isSingleDayProjectTask(task, date);
+    const belongs = taskOccursOnDay(task, date);
     if (!belongs) continue;
     if (task.parentId !== null && !task.timeStart) continue;
     result.push(task);
@@ -54,14 +63,30 @@ export function collectDayTasks(tasks: TaskNode[], date: string): TaskNode[] {
 export function resolveTaskTime(
   task: TaskNode,
   defaultMinutes: number,
+  date?: string,
 ): ResolvedTaskTime | null {
   if (!task.timeStart) return null;
-  const startMin = timeToMinutes(task.timeStart);
+  let startMin = timeToMinutes(task.timeStart);
   if (startMin === null || startMin >= DAY_PLAN_MINUTES_PER_DAY) return null;
   let endMin = task.timeEnd ? timeToMinutes(task.timeEnd) : null;
-  if (endMin === null || endMin <= startMin) {
+  const multiDay = Boolean(task.start && task.due && task.start < task.due);
+  if (endMin === null) {
     const duration = Math.max(DAY_PLAN_MIN_MINUTES, Math.round(defaultMinutes));
     endMin = Math.min(DAY_PLAN_MINUTES_PER_DAY, startMin + duration);
+  } else if (endMin <= startMin) {
+    if (multiDay && date) {
+      if (date === task.start) {
+        endMin = DAY_PLAN_MINUTES_PER_DAY;
+      } else if (date === task.due) {
+        startMin = 0;
+      } else {
+        startMin = 0;
+        endMin = DAY_PLAN_MINUTES_PER_DAY;
+      }
+    } else {
+      const duration = Math.max(DAY_PLAN_MIN_MINUTES, Math.round(defaultMinutes));
+      endMin = Math.min(DAY_PLAN_MINUTES_PER_DAY, startMin + duration);
+    }
   }
   return { startMin, endMin };
 }
@@ -128,7 +153,7 @@ export function buildDayPlan(
   const untimed: TaskNode[] = [];
 
   for (const task of dayTasks) {
-    const time = resolveTaskTime(task, defaultMinutes);
+    const time = resolveTaskTime(task, defaultMinutes, date);
     if (time) timed.push({ task, startMin: time.startMin, endMin: time.endMin });
     else untimed.push(task);
   }
@@ -279,4 +304,36 @@ export function placeTimeTarget(
   );
   const endMin = Math.min(DAY_PLAN_MAX_END_MINUTES, startMin + duration);
   return { start: minutesToTime(startMin), end: minutesToTime(endMin) };
+}
+
+export function durationBetweenDateTimes(
+  startDate: string,
+  startTime: string,
+  endDate: string,
+  endTime: string,
+): number | null {
+  const startMinutes = timeToMinutes(startTime);
+  const endMinutes = timeToMinutes(endTime);
+  if (startMinutes === null || endMinutes === null) return null;
+  const days = diffDays(startDate, endDate);
+  if (!Number.isFinite(days)) return null;
+  const duration = days * DAY_PLAN_MINUTES_PER_DAY + endMinutes - startMinutes;
+  return duration > 0 ? duration : null;
+}
+
+export function endDateTimeFor(
+  startDate: string,
+  startTime: string,
+  durationMinutes: number,
+): { endDate: string; endTime: string } | null {
+  const startMinutes = timeToMinutes(startTime);
+  if (startMinutes === null) return null;
+  const duration = Math.max(DAY_PLAN_MIN_MINUTES, Math.round(durationMinutes));
+  const total = startMinutes + duration;
+  const dayOffset = Math.floor(total / DAY_PLAN_MINUTES_PER_DAY);
+  const endMinutes = total % DAY_PLAN_MINUTES_PER_DAY;
+  return {
+    endDate: addDays(startDate, dayOffset),
+    endTime: minutesToTime(endMinutes),
+  };
 }

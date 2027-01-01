@@ -2,17 +2,22 @@ import { ItemView, Menu, Notice, setIcon, WorkspaceLeaf } from 'obsidian';
 import {
   buildDayPlan,
   countDayPlanStats,
-  moveTimeTarget,
   placeTimeTarget,
   resizeTimeTarget,
-  resolveTaskTime,
   selectionRangeFromDrag,
 } from './day-plan.ts';
 import type { DayPlanBlock, DaySelectionRange } from './day-plan.ts';
-import { addDays, formatLongDate, isValidIsoDate, todayIso } from './dates.ts';
+import {
+  addDays,
+  formatLongDate,
+  formatShortDate,
+  isValidIsoDate,
+  todayIso,
+} from './dates.ts';
 import { isChinese, t } from './i18n.ts';
 import type { TaskNode } from './types.ts';
 import {
+  DAY_PLAN_MIN_MINUTES,
   DAY_PLAN_MINUTES_PER_DAY,
   DAY_PLAN_SNAP_MINUTES,
   clampMinutes,
@@ -42,13 +47,6 @@ const SELECTION_SCROLL_MAX_STEP = 14;
 const TOUCH_SELECTION_HOLD_MS = 380;
 const TOUCH_SELECTION_MOVE_TOLERANCE = 10;
 
-interface DayDragPayload {
-  taskId: string;
-  mode: 'move' | 'place';
-  durationMin: number;
-  offsetMin: number;
-}
-
 interface DayQuickDraft {
   startMin: number;
   endMin: number;
@@ -56,7 +54,10 @@ interface DayQuickDraft {
 }
 
 function dayPlanTitle(task: TaskNode): string {
-  const title = stripTimePrefix(task.displayText).trim();
+  const title = stripTimePrefix(
+    task.displayText,
+    Boolean(task.start && task.due && task.start < task.due),
+  ).trim();
   return title || t('（未命名任务）', '(Untitled task)');
 }
 
@@ -83,7 +84,7 @@ export class DayPlanView extends ItemView {
   private readonly plugin: TaskLoomPlugin;
   private rootEl: HTMLElement | null = null;
   private nowLineEl: HTMLElement | null = null;
-  private dropLineEl: HTMLElement | null = null;
+  private dropPreviewEl: HTMLElement | null = null;
   private selectedDate = todayIso();
   private followToday = true;
   private untimedCollapsed = false;
@@ -94,12 +95,13 @@ export class DayPlanView extends ItemView {
   private savedScrollTop = 0;
   private firstBlockStartMin: number | null = null;
   private pendingScroll: 'now' | 'first' | null = 'now';
-  private drag: DayDragPayload | null = null;
   private windowStartMin = 8 * 60;
   private windowEndMin = 1440;
   private quickDraft: DayQuickDraft | null = null;
   private quickBarEl: HTMLElement | null = null;
   private quickOutsideHandler: ((event: PointerEvent) => void) | null = null;
+  private pointerGestureCleanup: (() => void) | null = null;
+  private suppressClickUntil = 0;
 
   constructor(leaf: WorkspaceLeaf, plugin: TaskLoomPlugin) {
     super(leaf);
@@ -135,6 +137,8 @@ export class DayPlanView extends ItemView {
 
   async onClose(): Promise<void> {
     this.renderGeneration += 1;
+    this.pointerGestureCleanup?.();
+    this.pointerGestureCleanup = null;
     this.plugin.dayViews.delete(this);
     if (this.renderTimer !== null) {
       window.clearTimeout(this.renderTimer);
@@ -151,7 +155,7 @@ export class DayPlanView extends ItemView {
     this.resizeObserver = null;
     this.rootEl = null;
     this.nowLineEl = null;
-    this.dropLineEl = null;
+    this.dropPreviewEl = null;
   }
 
   requestRender(): void {
@@ -197,6 +201,7 @@ export class DayPlanView extends ItemView {
     }
     host.empty();
     this.quickBarEl = null;
+    this.dropPreviewEl = null;
     this.renderGeneration += 1;
     const generation = this.renderGeneration;
 
@@ -252,9 +257,10 @@ export class DayPlanView extends ItemView {
     nowLine.createSpan({ cls: 'pl-day-now-label' });
     this.nowLineEl = nowLine;
 
-    const dropLine = grid.createDiv({ cls: 'pl-day-drop-line is-hidden' });
-    dropLine.createSpan({ cls: 'pl-day-drop-label' });
-    this.dropLineEl = dropLine;
+    const dropPreview = grid.createDiv({ cls: 'pl-day-drop-preview is-hidden' });
+    dropPreview.createSpan({ cls: 'pl-day-drop-preview-label' });
+    dropPreview.createSpan({ cls: 'pl-day-drop-preview-title' });
+    this.dropPreviewEl = dropPreview;
 
     for (const block of layout.blocks) {
       this.renderBlock(grid, block, layout.windowStartMin);
@@ -511,41 +517,6 @@ export class DayPlanView extends ItemView {
       const range = selectionRangeFromDrag(anchor, anchor, false, settings.dayPlanDefaultMinutes);
       this.openQuickDraft(range.startMin, range.endMin);
     });
-    grid.addEventListener('dragover', (event) => {
-      if (!this.drag) return;
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-      this.showDropLine(grid, this.minutesAtClientY(grid, event.clientY), this.drag);
-    });
-    grid.addEventListener('dragleave', (event) => {
-      const related = event.relatedTarget;
-      if (related instanceof Node && grid.contains(related)) return;
-      this.hideDropLine();
-    });
-    grid.addEventListener('drop', (event) => {
-      const drag = this.drag;
-      if (!drag) return;
-      event.preventDefault();
-      this.hideDropLine();
-      this.drag = null;
-      const task = tasks.find((item) => item.id === drag.taskId);
-      if (!task) return;
-      const dropMin = this.minutesAtClientY(grid, event.clientY);
-      let target: { start: string; end: string } | null = null;
-      if (drag.mode === 'move') {
-        const current = resolveTaskTime(task, settings.dayPlanDefaultMinutes);
-        if (!current) return;
-        target = moveTimeTarget(
-          current.startMin,
-          current.endMin,
-          dropMin - drag.offsetMin - current.startMin,
-        );
-      } else {
-        target = placeTimeTarget(dropMin, drag.durationMin);
-      }
-      if (target) void this.plugin.setTaskTime(task, target.start, target.end);
-    });
-
     if (this.quickDraft) {
       this.renderQuickCreate(grid, gridHeight);
     }
@@ -840,6 +811,10 @@ export class DayPlanView extends ItemView {
       attr: { type: 'button', title: titleText },
     });
     title.addEventListener('click', (event) => {
+      if (Date.now() < this.suppressClickUntil) {
+        event.stopPropagation();
+        return;
+      }
       event.stopPropagation();
       void this.plugin.openFileInMainArea(task.filePath, task.line);
     });
@@ -869,29 +844,11 @@ export class DayPlanView extends ItemView {
       event.stopPropagation();
       this.openTaskMenu(event, task);
     });
-    if (canUseNativeDrag()) {
-      item.draggable = true;
-      item.addEventListener('dragstart', (event) => {
-        if (closestInEvent(event, '.pl-check, .pl-day-untimed-time, .pl-day-untimed-more')) {
-          event.preventDefault();
-          return;
-        }
-        this.drag = {
-          taskId: task.id,
-          mode: 'place',
-          durationMin: this.plugin.settings.dayPlanDefaultMinutes,
-          offsetMin: 0,
-        };
-        event.dataTransfer?.setData('text/plain', task.id);
-        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-        item.classList.add('is-dragging');
-      });
-      item.addEventListener('dragend', () => {
-        item.classList.remove('is-dragging');
-        this.drag = null;
-        this.hideDropLine();
-      });
-    }
+    item.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      if (closestInEvent(event, '.pl-check, .pl-day-untimed-time, .pl-day-untimed-more')) return;
+      this.beginUntimedDrag(event, item, task);
+    });
   }
 
   private renderGridLines(
@@ -960,6 +917,10 @@ export class DayPlanView extends ItemView {
       attr: { type: 'button', title: titleText },
     });
     title.addEventListener('click', (event) => {
+      if (Date.now() < this.suppressClickUntil) {
+        event.stopPropagation();
+        return;
+      }
       event.stopPropagation();
       void this.plugin.openFileInMainArea(task.filePath, task.line);
     });
@@ -979,8 +940,15 @@ export class DayPlanView extends ItemView {
     if (task.source !== 'daily') {
       meta.createSpan({ cls: 'pl-day-block-project', text: task.project });
     }
+    if (task.start && task.due && task.start < task.due) {
+      meta.createSpan({
+        cls: 'pl-day-block-project pl-day-block-range',
+        text: `${formatShortDate(task.start)}–${formatShortDate(task.due)}`,
+      });
+    }
 
     el.addEventListener('click', (event) => {
+      if (Date.now() < this.suppressClickUntil) return;
       if (closestInEvent(event, 'button')) return;
       this.plugin.openTaskTimeModal(task, this.selectedDate);
     });
@@ -991,30 +959,10 @@ export class DayPlanView extends ItemView {
       this.openTaskMenu(event, task);
     });
 
-    if (!canUseNativeDrag()) return;
-
-    el.draggable = true;
-    el.addEventListener('dragstart', (event) => {
-      if (closestInEvent(event, '.pl-day-block-check, .pl-day-block-more, .pl-day-resize')) {
-        event.preventDefault();
-        return;
-      }
-      const rect = el.getBoundingClientRect();
-      const offsetPx = Math.max(0, event.clientY - rect.top);
-      this.drag = {
-        taskId: task.id,
-        mode: 'move',
-        durationMin: duration,
-        offsetMin: (offsetPx / HOUR_HEIGHT) * 60,
-      };
-      event.dataTransfer?.setData('text/plain', task.id);
-      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-      el.classList.add('is-dragging');
-    });
-    el.addEventListener('dragend', () => {
-      el.classList.remove('is-dragging');
-      this.drag = null;
-      this.hideDropLine();
+    el.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      if (closestInEvent(event, '.pl-day-block-check, .pl-day-block-more, .pl-day-resize')) return;
+      this.beginBlockMove(event, el, block, grid);
     });
 
     const resizeHandle = el.createDiv({
@@ -1023,48 +971,513 @@ export class DayPlanView extends ItemView {
         title: t('拖动调整结束时间', 'Drag to change the end time'),
       },
     });
-    resizeHandle.addEventListener('mousedown', (event) => {
-      this.startResize(event, el, block);
+    resizeHandle.addEventListener('pointerdown', (event) => {
+      this.beginBlockResize(event, el, block, grid);
     });
     resizeHandle.addEventListener('click', (event) => {
       event.stopPropagation();
     });
   }
 
-  private startResize(event: MouseEvent, blockEl: HTMLElement, block: DayPlanBlock): void {
+  private markClickSuppressed(): void {
+    this.suppressClickUntil = Date.now() + 350;
+  }
+
+  private startPointerGesture(
+    event: PointerEvent,
+    host: HTMLElement,
+    options: {
+      holdMs?: number;
+      moveThreshold?: number;
+      onActivate: (currentEvent: PointerEvent) => void;
+      onMove: (currentEvent: PointerEvent) => void;
+      onFinish: (
+        currentEvent: PointerEvent,
+        cancelled: boolean,
+        activated: boolean,
+      ) => void;
+    },
+  ): void {
+    this.pointerGestureCleanup?.();
+    const doc = host.ownerDocument;
+    const win = doc.defaultView;
+    if (!win) return;
+    const pointerId = event.pointerId;
+    const isTouch = event.pointerType === 'touch';
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const threshold = options.moveThreshold ?? 4;
+    const holdMs = options.holdMs ?? TOUCH_SELECTION_HOLD_MS;
+    let active = false;
+    let done = false;
+    let holdTimer: number | null = null;
+
+    const cleanup = (): void => {
+      if (done) return;
+      done = true;
+      if (holdTimer !== null) {
+        win.clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      doc.removeEventListener('pointermove', onMove);
+      doc.removeEventListener('pointerup', onUp);
+      doc.removeEventListener('pointercancel', onCancel);
+      doc.removeEventListener('touchmove', onTouchMove);
+      win.removeEventListener('blur', onBlur);
+      if (this.pointerGestureCleanup === cleanup) {
+        this.pointerGestureCleanup = null;
+      }
+    };
+
+    const activate = (currentEvent: PointerEvent): void => {
+      if (active || done) return;
+      active = true;
+      if (holdTimer !== null) {
+        win.clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      this.markClickSuppressed();
+      options.onActivate(currentEvent);
+    };
+
+    const onMove = (moveEvent: PointerEvent): void => {
+      if (done || moveEvent.pointerId !== pointerId) return;
+      if (!active) {
+        const distance = Math.hypot(
+          moveEvent.clientX - startX,
+          moveEvent.clientY - startY,
+        );
+        if (isTouch) {
+          if (distance > TOUCH_SELECTION_MOVE_TOLERANCE) {
+            cleanup();
+            options.onFinish(moveEvent, true, false);
+          }
+          return;
+        }
+        if (distance < threshold) return;
+        activate(moveEvent);
+      }
+      moveEvent.preventDefault();
+      options.onMove(moveEvent);
+    };
+
+    const finish = (currentEvent: PointerEvent, cancelled: boolean): void => {
+      if (done) return;
+      const wasActive = active;
+      cleanup();
+      if (wasActive) this.markClickSuppressed();
+      options.onFinish(currentEvent, cancelled, wasActive);
+    };
+
+    const onUp = (upEvent: PointerEvent): void => {
+      if (upEvent.pointerId !== pointerId) return;
+      finish(upEvent, false);
+    };
+    const onCancel = (cancelEvent: PointerEvent): void => {
+      if (cancelEvent.pointerId !== pointerId) return;
+      finish(cancelEvent, true);
+    };
+    const onTouchMove = (touchEvent: TouchEvent): void => {
+      if (active) touchEvent.preventDefault();
+    };
+    const onBlur = (): void => {
+      if (done) return;
+      const wasActive = active;
+      cleanup();
+      options.onFinish(event, true, wasActive);
+    };
+
+    doc.addEventListener('pointermove', onMove, { passive: false });
+    doc.addEventListener('pointerup', onUp);
+    doc.addEventListener('pointercancel', onCancel);
+    if (isTouch) doc.addEventListener('touchmove', onTouchMove, { passive: false });
+    win.addEventListener('blur', onBlur);
+    this.pointerGestureCleanup = cleanup;
+    if (isTouch) {
+      holdTimer = win.setTimeout(() => {
+        if (done) return;
+        activate(event);
+      }, holdMs);
+    }
+  }
+
+  private positionFloating(
+    element: HTMLElement,
+    clientX: number,
+    clientY: number,
+    offsetX: number,
+    offsetY: number,
+  ): void {
+    const win = element.win;
+    const width = element.offsetWidth || 120;
+    const height = element.offsetHeight || 24;
+    const left = Math.max(6, Math.min(clientX + offsetX, win.innerWidth - width - 6));
+    const top = Math.max(6, Math.min(clientY + offsetY, win.innerHeight - height - 6));
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+  }
+
+  private createDragBadge(doc: Document): HTMLElement {
+    return doc.body.createDiv({ cls: 'pl-day-drag-badge' });
+  }
+
+  private updateDropPreview(
+    startMin: number,
+    endMin: number,
+    title: string,
+  ): void {
+    const preview = this.dropPreviewEl;
+    if (!preview) return;
+    const top = ((startMin - this.windowStartMin) / 60) * HOUR_HEIGHT;
+    const height = Math.max(18, ((endMin - startMin) / 60) * HOUR_HEIGHT);
+    preview.style.top = `${top}px`;
+    preview.style.height = `${height}px`;
+    const label = preview.querySelector<HTMLElement>('.pl-day-drop-preview-label');
+    if (label) label.textContent = `${minutesToTime(startMin)}–${minutesToTime(endMin)}`;
+    const titleEl = preview.querySelector<HTMLElement>('.pl-day-drop-preview-title');
+    if (titleEl) titleEl.textContent = title;
+    preview.classList.remove('is-hidden');
+  }
+
+  private hideDropPreview(): void {
+    this.dropPreviewEl?.classList.add('is-hidden');
+  }
+
+  private autoScrollSchedule(
+    schedule: HTMLElement,
+    clientY: number,
+  ): boolean {
+    const rect = schedule.getBoundingClientRect();
+    if (clientY < rect.top || clientY > rect.bottom) return false;
+    let delta = 0;
+    if (clientY < rect.top + SELECTION_EDGE_SCROLL) {
+      delta = -Math.ceil((rect.top + SELECTION_EDGE_SCROLL - clientY) / 2.5);
+    } else if (clientY > rect.bottom - SELECTION_EDGE_SCROLL) {
+      delta = Math.ceil((clientY - (rect.bottom - SELECTION_EDGE_SCROLL)) / 2.5);
+    }
+    if (delta === 0) return false;
+    const before = schedule.scrollTop;
+    schedule.scrollTop = before + Math.max(
+      -SELECTION_SCROLL_MAX_STEP,
+      Math.min(SELECTION_SCROLL_MAX_STEP, delta),
+    );
+    return schedule.scrollTop !== before;
+  }
+
+  private beginBlockMove(
+    event: PointerEvent,
+    el: HTMLElement,
+    block: DayPlanBlock,
+    grid: HTMLElement,
+  ): void {
+    if (event.button !== 0) return;
+    const schedule = this.rootEl?.querySelector<HTMLElement>('.pl-day-schedule');
+    if (!schedule) return;
+    const task = block.task;
+    const startMin = block.startMin;
+    const duration = Math.max(
+      DAY_PLAN_MIN_MINUTES,
+      block.endMin - block.startMin,
+    );
+    const initialRect = el.getBoundingClientRect();
+    const grabOffsetMin = ((event.clientY - initialRect.top) / HOUR_HEIGHT) * 60;
+    const timeEl = el.querySelector<HTMLElement>('.pl-day-block-time');
+    const doc = el.doc;
+    const win = el.win;
+    let targetStart = startMin;
+    let lastPointerY = event.clientY;
+    let raf: number | null = null;
+    let badge: HTMLElement | null = null;
+
+    const apply = (clientY: number): void => {
+      const pointerMin = this.minutesAtClientY(grid, clientY);
+      const maxStart = Math.max(0, DAY_PLAN_MINUTES_PER_DAY - duration);
+      const rawStart = snapMinutes(
+        pointerMin - grabOffsetMin,
+        DAY_PLAN_SNAP_MINUTES,
+      );
+      targetStart = clampMinutes(rawStart, 0, maxStart);
+      const top = ((targetStart - this.windowStartMin) / 60) * HOUR_HEIGHT;
+      el.style.top = `${top}px`;
+      const label = `${minutesToTime(targetStart)}–${minutesToTime(targetStart + duration)}`;
+      if (timeEl) timeEl.textContent = label;
+      if (badge) badge.textContent = `${label} · ${formatDurationLabel(duration)}`;
+    };
+
+    const tick = (): void => {
+      raf = null;
+      if (!el.isConnected) return;
+      if (this.autoScrollSchedule(schedule, lastPointerY)) {
+        apply(lastPointerY);
+      }
+      raf = win.requestAnimationFrame(tick);
+    };
+
+    this.startPointerGesture(event, el, {
+      onActivate: () => {
+        el.classList.add('is-moving');
+        grid.classList.add('is-dragging');
+        badge = this.createDragBadge(doc);
+        badge.textContent = `${minutesToTime(targetStart)}–${minutesToTime(targetStart + duration)} · ${formatDurationLabel(duration)}`;
+        apply(lastPointerY);
+        this.positionFloating(badge, event.clientX, lastPointerY, 12, -26);
+        raf = win.requestAnimationFrame(tick);
+      },
+      onMove: (moveEvent) => {
+        lastPointerY = moveEvent.clientY;
+        apply(lastPointerY);
+        if (badge) {
+          this.positionFloating(
+            badge,
+            moveEvent.clientX,
+            moveEvent.clientY,
+            12,
+            -26,
+          );
+        }
+      },
+      onFinish: (_finishEvent, cancelled, activated) => {
+        if (raf !== null) {
+          win.cancelAnimationFrame(raf);
+          raf = null;
+        }
+        el.classList.remove('is-moving');
+        grid.classList.remove('is-dragging');
+        badge?.remove();
+        badge = null;
+        if (!activated) return;
+        if (cancelled || targetStart === startMin) {
+          this.render();
+          return;
+        }
+        void this.plugin.setTaskTime(
+          task,
+          minutesToTime(targetStart),
+          minutesToTime(targetStart + duration),
+        );
+      },
+    });
+  }
+
+  private beginBlockResize(
+    event: PointerEvent,
+    el: HTMLElement,
+    block: DayPlanBlock,
+    grid: HTMLElement,
+  ): void {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    const startY = event.clientY;
+    const schedule = this.rootEl?.querySelector<HTMLElement>('.pl-day-schedule');
+    if (!schedule) return;
+    this.pointerGestureCleanup?.();
+    this.markClickSuppressed();
+    const doc = el.doc;
+    const win = el.win;
+    const pointerId = event.pointerId;
+    const startMin = block.startMin;
     const originalEnd = block.endMin;
     const originalLabel = minutesToTime(originalEnd);
-    const timeEl = blockEl.querySelector<HTMLElement>('.pl-day-block-time');
-    const doc = blockEl.doc;
-    const win = blockEl.win;
-    let target: { start: string; end: string } | null = null;
-
-    const onMove = (moveEvent: MouseEvent): void => {
-      const deltaMin = ((moveEvent.clientY - startY) / HOUR_HEIGHT) * 60;
-      target = resizeTimeTarget(block.startMin, originalEnd, deltaMin);
-      const endMinutes = timeToMinutes(target.end) ?? originalEnd;
-      const height = Math.max(MIN_BLOCK_HEIGHT, ((endMinutes - block.startMin) / 60) * HOUR_HEIGHT);
-      blockEl.style.height = `${height}px`;
-      blockEl.classList.add('is-resizing');
-      if (timeEl) timeEl.textContent = `${minutesToTime(block.startMin)}–${target.end}`;
+    const startPointerMin = this.minutesAtClientY(grid, event.clientY);
+    const timeEl = el.querySelector<HTMLElement>('.pl-day-block-time');
+    const badge = this.createDragBadge(doc);
+    let lastPointerY = event.clientY;
+    let raf: number | null = null;
+    let target = {
+      start: minutesToTime(startMin),
+      end: originalLabel,
     };
-    const onUp = (): void => {
-      doc.removeEventListener('mousemove', onMove);
-      doc.removeEventListener('mouseup', onUp);
-      blockEl.classList.remove('is-resizing');
-      if (!target || target.end === originalLabel) {
+    let done = false;
+    el.classList.add('is-resizing');
+    grid.classList.add('is-dragging');
+
+    const apply = (clientY: number): void => {
+      const pointerMin = this.minutesAtClientY(grid, clientY);
+      target = resizeTimeTarget(
+        startMin,
+        originalEnd,
+        pointerMin - startPointerMin,
+      );
+      const endMinutes = timeToMinutes(target.end) ?? originalEnd;
+      const height = Math.max(
+        MIN_BLOCK_HEIGHT,
+        ((endMinutes - startMin) / 60) * HOUR_HEIGHT,
+      );
+      el.style.height = `${height}px`;
+      const label = `${minutesToTime(startMin)}–${target.end}`;
+      if (timeEl) timeEl.textContent = label;
+      badge.textContent = `${label} · ${formatDurationLabel(Math.max(1, endMinutes - startMin))}`;
+    };
+
+    const tick = (): void => {
+      raf = null;
+      if (done) return;
+      if (this.autoScrollSchedule(schedule, lastPointerY)) {
+        apply(lastPointerY);
+      }
+      raf = win.requestAnimationFrame(tick);
+    };
+
+    const cleanup = (): void => {
+      if (done) return;
+      done = true;
+      if (raf !== null) {
+        win.cancelAnimationFrame(raf);
+        raf = null;
+      }
+      doc.removeEventListener('pointermove', onMove);
+      doc.removeEventListener('pointerup', onUp);
+      doc.removeEventListener('pointercancel', onCancel);
+      win.removeEventListener('blur', onBlur);
+      el.classList.remove('is-resizing');
+      grid.classList.remove('is-dragging');
+      badge.remove();
+      if (this.pointerGestureCleanup === cleanup) {
+        this.pointerGestureCleanup = null;
+      }
+    };
+    const onMove = (moveEvent: PointerEvent): void => {
+      if (moveEvent.pointerId !== pointerId) return;
+      moveEvent.preventDefault();
+      lastPointerY = moveEvent.clientY;
+      apply(lastPointerY);
+      this.positionFloating(
+        badge,
+        moveEvent.clientX,
+        moveEvent.clientY,
+        12,
+        -26,
+      );
+    };
+    const onUp = (upEvent: PointerEvent): void => {
+      if (upEvent.pointerId !== pointerId) return;
+      cleanup();
+      if (target.end === originalLabel) {
         this.render();
         return;
       }
       void this.plugin.setTaskTime(block.task, target.start, target.end);
     };
-    doc.addEventListener('mousemove', onMove);
-    doc.addEventListener('mouseup', onUp);
-    win.getSelection()?.removeAllRanges();
+    const onCancel = (cancelEvent: PointerEvent): void => {
+      if (cancelEvent.pointerId !== pointerId) return;
+      cleanup();
+      this.render();
+    };
+    const onBlur = (): void => {
+      cleanup();
+      this.render();
+    };
+
+    apply(lastPointerY);
+    this.positionFloating(badge, event.clientX, event.clientY, 12, -26);
+    doc.addEventListener('pointermove', onMove, { passive: false });
+    doc.addEventListener('pointerup', onUp);
+    doc.addEventListener('pointercancel', onCancel);
+    win.addEventListener('blur', onBlur);
+    this.pointerGestureCleanup = cleanup;
+    raf = win.requestAnimationFrame(tick);
+  }
+
+  private beginUntimedDrag(
+    event: PointerEvent,
+    item: HTMLElement,
+    task: TaskNode,
+  ): void {
+    if (event.button !== 0) return;
+    const duration = Math.max(
+      DAY_PLAN_MIN_MINUTES,
+      this.plugin.settings.dayPlanDefaultMinutes,
+    );
+    const titleText = dayPlanTitle(task);
+    const doc = item.doc;
+    const win = item.win;
+    let ghost: HTMLElement | null = null;
+    let badge: HTMLElement | null = null;
+    let raf: number | null = null;
+    let lastX = event.clientX;
+    let lastY = event.clientY;
+    let target: { start: string; end: string } | null = null;
+    let enteredInterior = false;
+
+    const apply = (clientX: number, clientY: number): void => {
+      const schedule = this.rootEl?.querySelector<HTMLElement>('.pl-day-schedule');
+      const grid = this.rootEl?.querySelector<HTMLElement>('.pl-day-grid');
+      if (!schedule || !grid) {
+        target = null;
+        this.hideDropPreview();
+        return;
+      }
+      const rect = schedule.getBoundingClientRect();
+      const inside = clientX >= rect.left - 10
+        && clientX <= rect.right + 10
+        && clientY >= rect.top - 10
+        && clientY <= rect.bottom + 10;
+      if (!inside) {
+        target = null;
+        this.hideDropPreview();
+        return;
+      }
+      const topLimit = rect.top + SELECTION_EDGE_SCROLL;
+      const bottomLimit = rect.bottom - SELECTION_EDGE_SCROLL;
+      if (clientY > topLimit && clientY < bottomLimit) enteredInterior = true;
+      const dropMin = this.minutesAtClientY(grid, clientY);
+      target = placeTimeTarget(dropMin, duration);
+      const startMin = timeToMinutes(target.start) ?? 0;
+      const endMin = timeToMinutes(target.end) ?? startMin + duration;
+      this.updateDropPreview(startMin, endMin, titleText);
+      if (badge) {
+        badge.textContent = `${target.start}–${target.end} · ${formatDurationLabel(endMin - startMin)}`;
+      }
+    };
+
+    const tick = (): void => {
+      raf = null;
+      const schedule = this.rootEl?.querySelector<HTMLElement>('.pl-day-schedule');
+      if (!schedule) return;
+      if (enteredInterior && this.autoScrollSchedule(schedule, lastY)) {
+        apply(lastX, lastY);
+      }
+      raf = win.requestAnimationFrame(tick);
+    };
+
+    this.startPointerGesture(event, item, {
+      onActivate: () => {
+        item.classList.add('is-dragging');
+        ghost = doc.body.createDiv({ cls: 'pl-day-drag-ghost' });
+        ghost.textContent = titleText;
+        badge = this.createDragBadge(doc);
+        badge.textContent = `${formatDurationLabel(duration)} · ${t('拖到时间轴', 'Drop on timeline')}`;
+        this.positionFloating(ghost, lastX, lastY, 12, 12);
+        this.positionFloating(badge, lastX, lastY, 12, -26);
+        apply(lastX, lastY);
+        raf = win.requestAnimationFrame(tick);
+      },
+      onMove: (moveEvent) => {
+        lastX = moveEvent.clientX;
+        lastY = moveEvent.clientY;
+        apply(lastX, lastY);
+        if (ghost) {
+          this.positionFloating(ghost, lastX, lastY, 12, 12);
+        }
+        if (badge) {
+          this.positionFloating(badge, lastX, lastY, 12, -26);
+        }
+      },
+      onFinish: (_finishEvent, cancelled, activated) => {
+        if (raf !== null) {
+          win.cancelAnimationFrame(raf);
+          raf = null;
+        }
+        item.classList.remove('is-dragging');
+        ghost?.remove();
+        ghost = null;
+        badge?.remove();
+        badge = null;
+        this.hideDropPreview();
+        if (!activated || cancelled || !target) return;
+        void this.plugin.setTaskTime(task, target.start, target.end);
+      },
+    });
   }
 
   private minutesAtClientY(grid: HTMLElement, clientY: number): number {
@@ -1072,28 +1485,6 @@ export class DayPlanView extends ItemView {
     const y = clientY - rect.top;
     const minutes = this.windowStartMin + (y / HOUR_HEIGHT) * 60;
     return Math.max(0, Math.min(1440, minutes));
-  }
-
-  private showDropLine(grid: HTMLElement, dropMinutes: number, drag: DayDragPayload): void {
-    const line = this.dropLineEl;
-    if (!line) return;
-    let startMin: number;
-    if (drag.mode === 'move') {
-      startMin = snapMinutes(dropMinutes - drag.offsetMin);
-    } else {
-      startMin = snapMinutes(dropMinutes);
-    }
-    startMin = clampMinutes(startMin, 0, 1439);
-    const top = ((startMin - this.windowStartMin) / 60) * HOUR_HEIGHT;
-    const clampedTop = Math.max(0, Math.min(grid.clientHeight, top));
-    line.style.top = `${clampedTop}px`;
-    const label = line.querySelector<HTMLElement>('.pl-day-drop-label');
-    if (label) label.textContent = minutesToTime(startMin);
-    line.classList.remove('is-hidden');
-  }
-
-  private hideDropLine(): void {
-    this.dropLineEl?.classList.add('is-hidden');
   }
 
   private updateNowLine(): void {
