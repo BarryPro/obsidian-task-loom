@@ -816,7 +816,7 @@ export class DayPlanView extends ItemView {
         return;
       }
       event.stopPropagation();
-      void this.plugin.openFileInMainArea(task.filePath, task.line);
+      this.plugin.openTaskTimeModal(task, this.selectedDate);
     });
     const timeButton = item.createEl('button', {
       cls: 'pl-icon-btn pl-day-untimed-time',
@@ -922,7 +922,7 @@ export class DayPlanView extends ItemView {
         return;
       }
       event.stopPropagation();
-      void this.plugin.openFileInMainArea(task.filePath, task.line);
+      this.plugin.openTaskTimeModal(task, this.selectedDate);
     });
     createIconButton(
       head,
@@ -1288,6 +1288,7 @@ export class DayPlanView extends ItemView {
       end: originalLabel,
     };
     let done = false;
+    let moved = false;
     el.classList.add('is-resizing');
     grid.classList.add('is-dragging');
 
@@ -1339,6 +1340,7 @@ export class DayPlanView extends ItemView {
     const onMove = (moveEvent: PointerEvent): void => {
       if (moveEvent.pointerId !== pointerId) return;
       moveEvent.preventDefault();
+      moved = true;
       lastPointerY = moveEvent.clientY;
       apply(lastPointerY);
       this.positionFloating(
@@ -1352,6 +1354,11 @@ export class DayPlanView extends ItemView {
     const onUp = (upEvent: PointerEvent): void => {
       if (upEvent.pointerId !== pointerId) return;
       cleanup();
+      if (!moved) {
+        this.render();
+        this.plugin.openTaskTimeModal(block.task, this.selectedDate);
+        return;
+      }
       if (target.end === originalLabel) {
         this.render();
         return;

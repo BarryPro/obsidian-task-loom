@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.1 — 2027-01-02
+
+- **Day plan touch fix**: tapping a task title — including compact 30-minute blocks — now opens the adjust-time modal instead of jumping to the note. Open the note from the `⋯` menu → “Open in note”.
+- Tapping the resize handle without dragging also opens the adjust-time modal, so touch taps on a block always reach time editing; dragging the handle still resizes the block as before.
+- Untimed tasks in the “Unscheduled” tray now open the adjust-time modal when tapped.
+- Verified the mobile / unfolded-foldable layouts and touch flows across all views (list, board, calendar, timeline, quadrant, quarter, year, day plan drawer + live-preview editing) at 744×1061, 1061×744, 890×844 and 390×844.
+
 ## 1.19.0 — 2027-01-01
 
 - **Date range editing**: the task time modal now edits start date, end date, start time, and end time together. Change the end date after the start date to turn a single-day task into a cross-day range (`⏳ start 📅 end`), or set the dates equal to return to a single `📅` date. Works from day plan tasks and from calendar / timeline / list / board task clicks and menus.
