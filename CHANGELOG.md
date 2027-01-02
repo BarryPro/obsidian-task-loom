@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.1 — 2027-01-02
+
+- Allow single-day timeline labels more room (up to 240px) before truncating, so longer task names are readable directly on the timeline; labels still flip left near the right edge and truncate to 150px on narrow phone panes.
+
 ## 1.23.0 — 2027-01-02
 
 - **Timeline redesign for clarity**: range bars now show the task title inside the bar (with date ranges on long spans) at stronger contrast in light and dark themes; single-day tasks show a coloured dot at the date plus the task title beside it instead of a lone dot. Labels flip to the left near the right edge, and clipped range edges render as a titled slice when only one day is visible.
