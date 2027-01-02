@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.2 — 2027-01-02
+
+- **Mobile / foldable text fit**: task titles in the timeline rows and in the calendar / timeline 「未排期」 backlog no longer end with an ellipsis — they wrap so the full title is readable, and timeline rows grow to fit the wrapped name.
+- The unfolded-foldable layout rules (wider backlog sidebar and wider 「项目 / 需求」 name column) now apply up to a 1100px container instead of 940px, so foldables unfolded in landscape get readable titles instead of a squeezed column.
+
 ## 1.22.1 — 2027-01-02
 
 - Group unscheduled requirements by project in the quarter / year backlog panel, with sticky project headers and per-project counts.
