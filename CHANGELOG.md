@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.0 — 2027-01-02
+
+- **Quarter view redesigned around planning and review**: replaced the quadrant matrix with a three-month plan (tasks overlapping each month), project progress (done / open / completion bar / unscheduled / carried-over), a dedicated carried-over section and the completed-in-quarter review. Unscheduled requirements expand in place, and their date picker prefills the quarter start (or today when inside the quarter).
+- **Year view redesigned around quarterly and project outcomes**: quarterly overview cards (click one to open that quarter), a 12-month (or 6-month for H1/H2) rhythm strip (click a month to open its calendar), project progress including unscheduled backlog, completed-in-year review, open-this-period list and carried-over list. The old per-task yearly Gantt timeline was removed.
+- New pure helpers in `period.ts` (`taskCoversMonth`, `carryOverTasks`, `quartersInRange`, `buildMonthStats`, `buildProjectPeriodStats`) with unit tests; both views adapt to phone, foldable and desktop widths.
+
 ## 1.21.0 — 2027-01-02
 
 - **Cap items shown per quadrant**: each quadrant now shows at most 8 tasks by default. Overflow collapses behind a “Show N more” button; expanding scrolls inside that quadrant (max 420px / 58vh) so one busy quadrant no longer pushes the other quadrants off screen.

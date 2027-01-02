@@ -481,6 +481,9 @@ export class TaskLoomView extends ItemView {
         void this.plugin.toggleTask(task);
       },
       openDatePicker: (task) => this.openDatePicker(task),
+      openDatePickerAt: (task, iso) => {
+        this.plugin.openTaskTimeModal(task, isValidIsoDate(iso) ? iso : undefined);
+      },
       openSchedulePicker: (dateIso, candidates) => this.openSchedulePicker(dateIso, candidates),
       clearDue: (task) => {
         void this.plugin.setTaskDue(task, null);
@@ -515,6 +518,26 @@ export class TaskLoomView extends ItemView {
       },
       clearQuadrant: (task) => {
         void this.plugin.clearTaskQuadrant(task);
+      },
+      openQuarter: (iso) => {
+        if (!isValidIsoDate(iso)) return;
+        this.quarterAnchor = iso;
+        this.viewMode = 'quarter';
+        this.inlineDraft = null;
+        this.persist();
+        this.render();
+      },
+      openMonth: (iso) => {
+        if (!isValidIsoDate(iso)) return;
+        const month = monthStart(iso);
+        const today = todayIso();
+        this.calendarMonth = month;
+        this.selectedDate = today.slice(0, 7) === month.slice(0, 7) ? today : month;
+        this.calendarScrollTop = 0;
+        this.viewMode = 'calendar';
+        this.inlineDraft = null;
+        this.persist();
+        this.render();
       },
     };
 

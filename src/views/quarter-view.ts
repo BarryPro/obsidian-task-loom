@@ -1,27 +1,106 @@
 import { t } from '../i18n.ts';
+import { isRequirement } from '../parser.ts';
 import {
   buildPeriodSummary,
+  buildProjectPeriodStats,
+  carryOverTasks,
+  compareTasksByDate,
+  formatMonthLabel,
   formatPeriodLabel,
-  periodMatrixTasks,
   quarterRange,
+  taskCoversMonth,
 } from '../period.ts';
+import type { PeriodRange } from '../period.ts';
+import type { TaskNode } from '../types.ts';
 import {
+  ALL_PROJECTS,
   createIconButton,
-  renderEmpty,
 } from './context.ts';
 import type { ViewRenderContext } from './context.ts';
 import {
-  renderPeriodSummary,
-  renderReviewPanel,
   periodScopedTasks,
+  renderPeriodSummary,
+  renderProjectStats,
+  renderReviewPanel,
+  renderTaskRow,
+  renderTaskSection,
+  renderUnscheduledPanel,
 } from './period-shared.ts';
-import { renderQuadrantMatrix } from './quadrant-view.ts';
+
+function rangeDefaultDate(range: PeriodRange, today: string): string {
+  return today >= range.start && today <= range.end ? today : range.start;
+}
+
+function renderMonthPlan(
+  host: HTMLElement,
+  range: PeriodRange,
+  tasks: TaskNode[],
+  ctx: ViewRenderContext,
+): void {
+  const section = host.createEl('section', { cls: 'pl-month-plan' });
+  const head = section.createDiv({ cls: 'pl-section-head' });
+  head.createEl('h3', { cls: 'pl-section-title', text: t('本季规划', 'Quarter plan') });
+  head.createSpan({
+    cls: 'pl-section-hint',
+    text: t(
+      '按月排期；点日期可改期，复选框可直接完成',
+      'Plan by month; click a date to reschedule or check tasks to complete them',
+    ),
+  });
+  const requirements = tasks.filter(isRequirement);
+  const grid = section.createDiv({ cls: 'pl-month-grid' });
+  for (const month of range.months) {
+    const monthKey = month.slice(0, 7);
+    const isCurrent = ctx.today.slice(0, 7) === monthKey;
+    const monthTasks = requirements
+      .filter((task) => taskCoversMonth(task, month))
+      .filter((task) => ctx.showCompleted || !task.checked)
+      .slice()
+      .sort(compareTasksByDate);
+    const card = grid.createDiv({
+      cls: `pl-month-card${isCurrent ? ' is-current' : ''}${monthTasks.length === 0 ? ' is-empty' : ''}`,
+      attr: { 'data-month': monthKey },
+    });
+    const monthHead = card.createDiv({ cls: 'pl-month-head' });
+    monthHead.createSpan({
+      cls: 'pl-month-title',
+      text: formatMonthLabel(month, ctx.chinese),
+    });
+    if (isCurrent) {
+      monthHead.createSpan({
+        cls: 'pl-month-now',
+        text: t('本月', 'This month'),
+      });
+    }
+    monthHead.createSpan({
+      cls: 'pl-month-count',
+      text: String(monthTasks.length),
+    });
+    const list = card.createDiv({ cls: 'pl-month-list' });
+    if (monthTasks.length === 0) {
+      list.createDiv({
+        cls: 'pl-month-empty',
+        text: t('本月暂无排期', 'Nothing scheduled'),
+      });
+      continue;
+    }
+    for (const task of monthTasks) {
+      renderTaskRow(list, task, ctx, {
+        showProject: ctx.projectFilter === ALL_PROJECTS,
+      });
+    }
+  }
+}
 
 export function renderQuarterView(host: HTMLElement, ctx: ViewRenderContext): void {
   const root = host.createDiv({ cls: 'pl-period-view pl-quarter-view' });
   const range = quarterRange(ctx.quarterAnchor);
   const scoped = periodScopedTasks(ctx);
   const summary = buildPeriodSummary(scoped, range, ctx.today);
+  const requirements = scoped.filter(isRequirement);
+  const carryOver = carryOverTasks(requirements, range);
+  const defaultDate = rangeDefaultDate(range, ctx.today);
+  const hasPeriodTasks = summary.done.length + summary.open.length > 0;
 
   const toolbar = root.createDiv({ cls: 'pl-period-toolbar' });
   const nav = toolbar.createDiv({ cls: 'pl-period-nav' });
@@ -52,8 +131,8 @@ export function renderQuarterView(host: HTMLElement, ctx: ViewRenderContext): vo
   toolbar.createSpan({
     cls: 'pl-period-hint',
     text: t(
-      '本季度排期 + 逾期 + 未排期需求，用四象限排序',
-      'Quarter tasks, overdue carry-over and unscheduled work in four quadrants',
+      '按月规划本季，回顾已完成、项目进展与往期结转',
+      'Plan the quarter by month and review completed work, project progress and carry-over',
     ),
   });
   toolbar.createSpan({
@@ -66,38 +145,53 @@ export function renderQuarterView(host: HTMLElement, ctx: ViewRenderContext): vo
 
   renderPeriodSummary(root, summary, ctx);
 
-  const layout = root.createDiv({ cls: 'pl-quarter-layout' });
-  const matrixCol = layout.createDiv({ cls: 'pl-quarter-matrix-col' });
-  const matrixHead = matrixCol.createDiv({ cls: 'pl-section-head' });
-  matrixHead.createEl('h3', {
-    cls: 'pl-section-title',
-    text: t('季度四象限', 'Quarter quadrants'),
-  });
-  matrixHead.createSpan({
-    cls: 'pl-section-hint',
-    text: t('拖拽卡片或用 ⋯ 调整重要 / 紧急', 'Drag or use ⋯ to adjust importance / urgency'),
-  });
-
-  const matrixTasks = periodMatrixTasks(scoped, range, ctx.today, ctx.showCompleted);
-  if (matrixTasks.length === 0) {
-    renderEmpty(
-      matrixCol,
-      'grid-2x2',
-      t('本季度暂无可规划需求', 'Nothing to plan this quarter'),
-      t(
-        '把需求排到这个季度，或先写一条未排期需求。',
-        'Schedule a requirement in this quarter or add an unscheduled one.',
+  if (!hasPeriodTasks) {
+    root.createDiv({
+      cls: 'pl-period-empty-hint',
+      text: t(
+        '本季还没有排期需求：展开下方「未排期需求」给需求安排日期，或到日历里创建任务。',
+        'Nothing scheduled this quarter yet: expand "Unscheduled" below to date a requirement, or create tasks in the calendar.',
       ),
-    );
-  } else {
-    renderQuadrantMatrix(matrixCol, matrixTasks, ctx);
+    });
   }
 
-  const reviewCol = layout.createDiv({ cls: 'pl-quarter-review-col' });
+  const layout = root.createDiv({ cls: 'pl-period-layout' });
+  const planCol = layout.createDiv({ cls: 'pl-period-plan-col' });
+  const reviewCol = layout.createDiv({ cls: 'pl-period-review-col' });
+
+  renderMonthPlan(planCol, range, scoped, ctx);
+
+  renderTaskSection(planCol, carryOver, ctx, {
+    title: t('往期结转', 'Carried over'),
+    icon: 'history',
+    badge: t(`${carryOver.length} 条未完成`, `${carryOver.length} open`),
+    note: t(
+      '到期日早于本周期、至今仍未完成的需求。点日期可改期到本周期，或用 ⋯ 回到未排期 / 删除。',
+      'Open tasks dated before this period. Click a date to reschedule into the quarter, or use ⋯ to clear / delete.',
+    ),
+    variant: 'details',
+    open: carryOver.length > 0 && carryOver.length <= 5,
+    showProject: ctx.projectFilter === ALL_PROJECTS,
+    className: 'pl-carryover',
+  });
+
+  renderUnscheduledPanel(planCol, summary.unscheduled, ctx, {
+    defaultDate,
+    hint: hasPeriodTasks
+      ? t('展开后点日期排入本季', 'Expand and click a date to schedule it')
+      : t('点日期排入本季', 'Click a date to schedule it'),
+    open: !hasPeriodTasks,
+  });
+
+  renderProjectStats(
+    reviewCol,
+    buildProjectPeriodStats(requirements, summary, range),
+    ctx,
+  );
   renderReviewPanel(
     reviewCol,
     summary,
     ctx,
-    t('本季度回顾', 'Quarter review'),
+    t('本季已完成', 'Completed this quarter'),
   );
 }

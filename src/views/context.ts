@@ -26,6 +26,7 @@ export interface InlineCreateDraft {
 export interface ViewActions {
   toggleTask(task: TaskNode): void;
   openDatePicker(task: TaskNode): void;
+  openDatePickerAt(task: TaskNode, iso: string): void;
   openSchedulePicker(dateIso: string, candidates: TaskNode[]): void;
   clearDue(task: TaskNode): void;
   openTask(task: TaskNode, event?: MouseEvent): void;
@@ -37,6 +38,8 @@ export interface ViewActions {
   openCreateTask(start: string, end: string): void;
   setQuadrant(task: TaskNode, quadrant: QuadrantId): void;
   clearQuadrant(task: TaskNode): void;
+  openQuarter(iso: string): void;
+  openMonth(iso: string): void;
 }
 
 export interface ViewRenderContext {

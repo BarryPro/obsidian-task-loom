@@ -1,37 +1,30 @@
 import { t } from '../i18n.ts';
+import { isRequirement } from '../parser.ts';
 import {
+  buildMonthStats,
   buildPeriodSummary,
-  completionDate,
+  buildProjectPeriodStats,
+  carryOverTasks,
   formatMonthLabel,
   formatPeriodLabel,
-  monthOverlapCount,
-  monthSpanForTask,
-  overlapsPeriod,
+  quartersInRange,
   shiftYearAnchor,
-  taskDateRange,
   yearScopeRange,
 } from '../period.ts';
 import type { PeriodRange, YearScope } from '../period.ts';
-import { isRequirement } from '../parser.ts';
-import { formatShortDate } from '../dates.ts';
-import { projectDisplayName } from '../types.ts';
 import type { TaskNode } from '../types.ts';
 import {
   ALL_PROJECTS,
-  attachTaskContextMenu,
-  createCheckButton,
   createIconButton,
-  createProjectDot,
-  renderEmpty,
 } from './context.ts';
 import type { ViewRenderContext } from './context.ts';
 import {
-  createPeriodDateButton,
   periodScopedTasks,
   renderPeriodSummary,
+  renderProjectStats,
   renderReviewPanel,
+  renderTaskSection,
   renderUnscheduledPanel,
-  taskRangeLabel,
 } from './period-shared.ts';
 
 const SCOPES: { value: YearScope; zh: string; en: string }[] = [
@@ -40,37 +33,128 @@ const SCOPES: { value: YearScope; zh: string; en: string }[] = [
   { value: 'h2', zh: '下半年', en: 'H2' },
 ];
 
-function compactDate(iso: string): string {
-  return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+function monthSpanLabel(range: PeriodRange): string {
+  const first = range.months[0];
+  const last = range.months[range.months.length - 1];
+  if (!first || !last) return '';
+  const startMonth = Number(first.slice(5, 7));
+  const endMonth = Number(last.slice(5, 7));
+  return `${startMonth}–${endMonth} 月`;
 }
 
-function orderProjects(ctx: ViewRenderContext, tasks: TaskNode[]): { name: string; tasks: TaskNode[] }[] {
-  const byProject = new Map<string, TaskNode[]>();
-  for (const task of tasks) {
-    const list = byProject.get(task.project) ?? [];
-    list.push(task);
-    byProject.set(task.project, list);
-  }
-  const ordered: { name: string; tasks: TaskNode[] }[] = [];
-  for (const project of ctx.projects) {
-    const projectTasks = byProject.get(project.name);
-    if (projectTasks) ordered.push({ name: project.name, tasks: projectTasks });
-  }
-  for (const [name, projectTasks] of byProject) {
-    if (!ordered.some((entry) => entry.name === name)) {
-      ordered.push({ name, tasks: projectTasks });
-    }
-  }
-  for (const entry of ordered) {
-    entry.tasks.sort((a, b) => {
-      const aRange = taskDateRange(a);
-      const bRange = taskDateRange(b);
-      const aKey = aRange ? `${aRange.start}|${aRange.end}` : '9999-12-31';
-      const bKey = bRange ? `${bRange.start}|${bRange.end}` : '9999-12-31';
-      return aKey.localeCompare(bKey) || a.line - b.line;
+function rangeDefaultDate(range: PeriodRange, today: string): string {
+  return today >= range.start && today <= range.end ? today : range.start;
+}
+
+function renderQuarterCards(
+  host: HTMLElement,
+  range: PeriodRange,
+  tasks: TaskNode[],
+  ctx: ViewRenderContext,
+): void {
+  const quarters = quartersInRange(range);
+  if (quarters.length === 0) return;
+  const section = host.createEl('section', { cls: 'pl-year-overview' });
+  const head = section.createDiv({ cls: 'pl-section-head' });
+  head.createEl('h3', { cls: 'pl-section-title', text: t('季度概览', 'Quarter overview') });
+  head.createSpan({
+    cls: 'pl-section-hint',
+    text: t('点季度进入季度规划与复盘', 'Open a quarter to plan and review it'),
+  });
+  const grid = section.createDiv({ cls: 'pl-quarter-cards' });
+  for (const quarter of quarters) {
+    const quarterSummary = buildPeriodSummary(tasks, quarter, ctx.today);
+    const total = quarterSummary.done.length + quarterSummary.open.length;
+    const isCurrent = ctx.today >= quarter.start && ctx.today <= quarter.end;
+    const card = grid.createEl('button', {
+      cls: `pl-quarter-card${isCurrent ? ' is-current' : ''}${total === 0 ? ' is-empty' : ''}`,
+      attr: {
+        type: 'button',
+        'data-quarter': `Q${quarter.quarter}`,
+        title: t(`打开 ${formatPeriodLabel(quarter, true)}`, `Open ${formatPeriodLabel(quarter, false)}`),
+      },
     });
+    const top = card.createSpan({ cls: 'pl-quarter-card-top' });
+    top.createSpan({
+      cls: 'pl-quarter-card-name',
+      text: `Q${quarter.quarter}`,
+    });
+    top.createSpan({
+      cls: 'pl-quarter-card-range',
+      text: monthSpanLabel(quarter),
+    });
+    if (isCurrent) {
+      top.createSpan({ cls: 'pl-quarter-card-now', text: t('本季', 'Now') });
+    }
+    const stats = card.createSpan({ cls: 'pl-quarter-card-stats' });
+    stats.createSpan({
+      cls: 'pl-quarter-card-done',
+      text: t(`完成 ${quarterSummary.done.length}`, `${quarterSummary.done.length} done`),
+    });
+    stats.createSpan({
+      cls: 'pl-quarter-card-open',
+      text: t(`进行 ${quarterSummary.open.length}`, `${quarterSummary.open.length} open`),
+    });
+    const bar = card.createSpan({ cls: 'pl-progress-bar pl-quarter-card-bar' });
+    const fill = bar.createSpan({ cls: 'pl-progress-fill' });
+    fill.style.width = `${Math.round((quarterSummary.completionRate ?? 0) * 100)}%`;
+    card.createSpan({
+      cls: 'pl-quarter-card-rate',
+      text: quarterSummary.completionRate === null
+        ? t('暂无排期', 'Nothing scheduled')
+        : `${Math.round(quarterSummary.completionRate * 100)}%`,
+    });
+    card.addEventListener('click', () => ctx.actions.openQuarter(quarter.start));
   }
-  return ordered;
+}
+
+function renderMonthStrip(
+  host: HTMLElement,
+  range: PeriodRange,
+  summary: ReturnType<typeof buildPeriodSummary>,
+  ctx: ViewRenderContext,
+): void {
+  const stats = buildMonthStats(range, summary);
+  if (stats.length === 0) return;
+  const max = Math.max(1, ...stats.map((stat) => stat.done + stat.open));
+  const section = host.createEl('section', { cls: 'pl-year-months' });
+  const head = section.createDiv({ cls: 'pl-section-head' });
+  head.createEl('h3', { cls: 'pl-section-title', text: t('月度节奏', 'Monthly rhythm') });
+  head.createSpan({
+    cls: 'pl-section-hint',
+    text: t('格子里是当月完成 + 进行中的需求数；点月份打开日历', 'Cells count done + open requirements; click a month to open the calendar'),
+  });
+  const grid = section.createDiv({ cls: 'pl-month-strip' });
+  for (const stat of stats) {
+    const total = stat.done + stat.open;
+    const monthKey = stat.month.slice(0, 7);
+    const isCurrent = ctx.today.slice(0, 7) === monthKey;
+    const chip = grid.createEl('button', {
+      cls: `pl-month-chip${isCurrent ? ' is-current' : ''}${total === 0 ? ' is-empty' : ''}`,
+      attr: {
+        type: 'button',
+        'data-month': monthKey,
+        title: t(
+          `${formatMonthLabel(stat.month, true)} · 完成 ${stat.done} · 进行 ${stat.open} · 点击打开日历`,
+          `${formatMonthLabel(stat.month, false)} · done ${stat.done} · open ${stat.open} · click to open calendar`,
+        ),
+      },
+    });
+    chip.createSpan({
+      cls: 'pl-month-chip-label',
+      text: formatMonthLabel(stat.month, ctx.chinese),
+    });
+    const meter = chip.createSpan({ cls: 'pl-month-chip-meter' });
+    const fill = meter.createSpan({ cls: 'pl-month-chip-fill' });
+    fill.style.height = total > 0
+      ? `${Math.max(12, Math.round((total / max) * 100))}%`
+      : '0%';
+    chip.createSpan({
+      cls: 'pl-month-chip-count',
+      text: total > 0 ? String(total) : '·',
+    });
+    chip.addEventListener('click', () => ctx.actions.openMonth(stat.month));
+  }
 }
 
 export function renderYearView(host: HTMLElement, ctx: ViewRenderContext): void {
@@ -78,6 +162,8 @@ export function renderYearView(host: HTMLElement, ctx: ViewRenderContext): void 
   const range = yearScopeRange(ctx.yearAnchor, ctx.yearScope);
   const scoped = periodScopedTasks(ctx);
   const summary = buildPeriodSummary(scoped, range, ctx.today);
+  const requirements = scoped.filter(isRequirement);
+  const carryOver = carryOverTasks(requirements, range);
 
   const toolbar = root.createDiv({ cls: 'pl-period-toolbar pl-year-toolbar' });
   const nav = toolbar.createDiv({ cls: 'pl-period-nav' });
@@ -128,6 +214,13 @@ export function renderYearView(host: HTMLElement, ctx: ViewRenderContext): void 
   }
 
   toolbar.createSpan({
+    cls: 'pl-period-hint',
+    text: t(
+      '看季度产出与项目进展，回顾完成情况，处理未完成与结转',
+      'Review quarterly outcomes and project progress, then handle open and carried-over work',
+    ),
+  });
+  toolbar.createSpan({
     cls: 'pl-period-count',
     text: t(
       `${summary.done.length + summary.open.length} 条周期内任务`,
@@ -136,285 +229,56 @@ export function renderYearView(host: HTMLElement, ctx: ViewRenderContext): void 
   });
 
   renderPeriodSummary(root, summary, ctx);
+  renderQuarterCards(root, range, scoped, ctx);
+  renderMonthStrip(root, range, summary, ctx);
 
-  const requirements = scoped.filter(isRequirement);
-  const openInPeriod = requirements.filter(
-    (task) => !task.checked && overlapsPeriod(range, task),
+  const layout = root.createDiv({ cls: 'pl-period-layout' });
+  const mainCol = layout.createDiv({ cls: 'pl-period-plan-col' });
+  const sideCol = layout.createDiv({ cls: 'pl-period-review-col' });
+
+  renderProjectStats(
+    mainCol,
+    buildProjectPeriodStats(requirements, summary, range),
+    ctx,
+    { includeBacklogOnly: true },
   );
-  const doneInPeriod = ctx.showCompleted ? summary.done : [];
-  const timelineTasks = new Map<string, TaskNode>();
-  for (const task of [...openInPeriod, ...doneInPeriod]) {
-    if (monthSpanForTask(range, task)) timelineTasks.set(task.id, task);
-  }
-  const placeable = [...timelineTasks.values()];
 
-  if (placeable.length === 0) {
-    const emptyHost = root.createDiv({ cls: 'pl-year-empty-wrap' });
-    renderEmpty(
-      emptyHost,
-      'calendar-range',
-      t('这个时间段暂无排期任务', 'Nothing scheduled in this period'),
-      t(
-        '给需求加上 📅 或 ⏳ 日期后，会按月份出现在年度时间线里。',
-        'Add a 📅 or ⏳ date to a requirement to place it on the year timeline.',
-      ),
-    );
-  } else if (ctx.isCompactPane) {
-    renderYearMonths(root, range, placeable, ctx);
-  } else {
-    renderYearGrid(root, range, placeable, ctx);
-  }
-
-  renderUnscheduledPanel(root, summary.unscheduled, ctx);
   const reviewTitle = range.scope === 'half'
     ? (range.half === 1
-      ? t('上半年回顾', 'H1 review')
-      : t('下半年回顾', 'H2 review'))
-    : t('年度回顾', 'Year review');
-  renderReviewPanel(root, summary, ctx, reviewTitle);
-}
+      ? t('上半年已完成', 'Completed in H1')
+      : t('下半年已完成', 'Completed in H2'))
+    : t('年度已完成', 'Completed this year');
+  renderReviewPanel(mainCol, summary, ctx, reviewTitle);
 
-function renderYearGrid(
-  root: HTMLElement,
-  range: PeriodRange,
-  tasks: TaskNode[],
-  ctx: ViewRenderContext,
-): void {
-  const timeline = root.createDiv({ cls: 'pl-year-timeline' });
-  timeline.style.setProperty('--pl-year-months', String(range.months.length));
+  renderTaskSection(sideCol, summary.open, ctx, {
+    title: t('本期未完成', 'Open this period'),
+    icon: 'clock',
+    badge: t(`${summary.open.length} 条`, `${summary.open.length} open`),
+    note: t(
+      '本期内已排期、到期或进行中，但仍未完成的需求。点日期可改期，或用 ⋯ 回到未排期 / 删除。',
+      'Requirements scheduled in or overlapping this period that are still open. Click a date to reschedule, or use ⋯ to clear / delete.',
+    ),
+    emptyText: t('本期没有未完成的排期需求。', 'No open scheduled requirements in this period.'),
+    showProject: ctx.projectFilter === ALL_PROJECTS,
+    className: 'pl-open-tasks',
+  });
 
-  const head = timeline.createDiv({ cls: 'pl-year-head' });
-  head.createDiv({
-    cls: 'pl-year-name-head',
-    text: t('项目 / 需求', 'Project / Requirement'),
+  renderTaskSection(sideCol, carryOver, ctx, {
+    title: t('往期结转', 'Carried over'),
+    icon: 'history',
+    badge: t(`${carryOver.length} 条未完成`, `${carryOver.length} open`),
+    note: t(
+      '到期日早于本周期、至今仍未完成的需求。点日期可改期，或用 ⋯ 回到未排期 / 删除。',
+      'Open tasks dated before this period. Click a date to reschedule, or use ⋯ to clear / delete.',
+    ),
+    variant: 'details',
+    open: carryOver.length > 0 && carryOver.length <= 5,
+    showProject: ctx.projectFilter === ALL_PROJECTS,
+    className: 'pl-carryover',
   });
-  const monthHeads = head.createDiv({ cls: 'pl-year-month-heads' });
-  for (const month of range.months) {
-    const isCurrent = ctx.today.slice(0, 7) === month.slice(0, 7);
-    const cell = monthHeads.createDiv({
-      cls: `pl-year-month-head${isCurrent ? ' is-current' : ''}`,
-      attr: { 'data-month': month.slice(0, 7) },
-    });
-    cell.createSpan({
-      cls: 'pl-year-month-label',
-      text: formatMonthLabel(month, ctx.chinese),
-    });
-    cell.createSpan({
-      cls: 'pl-year-month-count',
-      text: String(monthOverlapCount(month, tasks)),
-    });
-  }
 
-  const body = timeline.createDiv({ cls: 'pl-year-body' });
-  for (const group of orderProjects(ctx, tasks)) {
-    const groupRow = body.createDiv({ cls: 'pl-year-group-row' });
-    const sticky = groupRow.createDiv({ cls: 'pl-year-group-sticky' });
-    createProjectDot(sticky, group.name);
-    sticky.createSpan({
-      cls: 'pl-year-group-name',
-      text: projectDisplayName(group.name, ctx.chinese),
-    });
-    sticky.createSpan({
-      cls: 'pl-year-group-count',
-      text: String(group.tasks.length),
-    });
-    groupRow.createDiv({ cls: 'pl-year-group-rest' });
-
-    for (const task of group.tasks) {
-      renderYearRow(body, range, task, ctx);
-    }
-  }
-}
-
-function renderYearRow(
-  parent: HTMLElement,
-  range: PeriodRange,
-  task: TaskNode,
-  ctx: ViewRenderContext,
-): void {
-  const titleText = task.displayText || t('（未命名需求）', '(Untitled requirement)');
-  const row = parent.createDiv({
-    cls: `pl-year-row${task.checked ? ' is-done' : ''}`,
-    attr: { 'data-task-id': task.id, 'data-project': task.project },
+  renderUnscheduledPanel(root, summary.unscheduled, ctx, {
+    defaultDate: rangeDefaultDate(range, ctx.today),
+    hint: t('展开后点日期排入本期', 'Expand and click a date to schedule it'),
   });
-  attachTaskContextMenu(row, task, ctx);
-
-  const name = row.createDiv({ cls: 'pl-year-name' });
-  createCheckButton(
-    name,
-    task.checked,
-    task.checked ? t('标记为未完成', 'Mark incomplete') : t('标记为完成', 'Mark complete'),
-    () => ctx.actions.toggleTask(task),
-    'pl-check-sm',
-  );
-  const title = name.createEl('button', {
-    cls: 'pl-year-task-title',
-    text: titleText,
-    attr: { type: 'button', title: titleText },
-  });
-  title.addEventListener('click', (event) => {
-    event.stopPropagation();
-    ctx.actions.openTask(task, event);
-  });
-  name.createSpan({
-    cls: 'pl-year-date',
-    text: taskRangeLabel(task),
-  });
-  createIconButton(
-    name,
-    'ellipsis',
-    t('更多操作', 'More actions'),
-    (event) => ctx.actions.openMenu(event, task),
-    'pl-year-more',
-  );
-
-  const track = row.createDiv({ cls: 'pl-year-track' });
-  for (const month of range.months) {
-    const isCurrent = ctx.today.slice(0, 7) === month.slice(0, 7);
-    track.createDiv({
-      cls: `pl-year-cell${isCurrent ? ' is-current' : ''}`,
-      attr: { 'data-month': month.slice(0, 7) },
-    });
-  }
-
-  const span = monthSpanForTask(range, task);
-  if (!span) return;
-  const dates = taskDateRange(task);
-  if (!dates) return;
-  const rangeText = dates.start === dates.end
-    ? formatShortDate(dates.end)
-    : `${formatShortDate(dates.start)} – ${formatShortDate(dates.end)}`;
-  const sameMonth = dates.start.slice(0, 7) === dates.end.slice(0, 7);
-  const single = span.startIndex === span.endIndex && sameMonth;
-  const bar = track.createEl('button', {
-    cls: `pl-year-bar${single ? ' is-single' : ''}${task.checked ? ' is-done' : ''}`,
-    attr: {
-      type: 'button',
-      title: rangeText,
-      'aria-label': t(`日期：${rangeText}`, `Dates: ${rangeText}`),
-    },
-  });
-  bar.style.gridColumn = `${span.startIndex + 1} / ${span.endIndex + 2}`;
-  bar.textContent = single
-    ? String(Number(dates.end.slice(8, 10)))
-    : `${compactDate(dates.start)} – ${compactDate(dates.end)}`;
-  bar.addEventListener('click', (event) => {
-    event.stopPropagation();
-    ctx.actions.openDatePicker(task);
-  });
-}
-
-function renderYearMonths(
-  root: HTMLElement,
-  range: PeriodRange,
-  tasks: TaskNode[],
-  ctx: ViewRenderContext,
-): void {
-  const wrap = root.createDiv({ cls: 'pl-year-months-list' });
-  const byMonth = new Map<number, TaskNode[]>();
-  for (const task of tasks) {
-    const span = monthSpanForTask(range, task);
-    if (!span) continue;
-    const list = byMonth.get(span.startIndex) ?? [];
-    list.push(task);
-    byMonth.set(span.startIndex, list);
-  }
-  for (let index = 0; index < range.months.length; index += 1) {
-    const month = range.months[index];
-    if (!month) continue;
-    const monthTasks = (byMonth.get(index) ?? []).slice().sort((a, b) => {
-      const aRange = taskDateRange(a);
-      const bRange = taskDateRange(b);
-      const aKey = aRange ? `${aRange.start}|${aRange.end}` : '';
-      const bKey = bRange ? `${bRange.start}|${bRange.end}` : '';
-      return aKey.localeCompare(bKey) || a.line - b.line;
-    });
-    const isCurrent = ctx.today.slice(0, 7) === month.slice(0, 7);
-    const section = wrap.createEl('section', {
-      cls: `pl-year-month${isCurrent ? ' is-current' : ''}${monthTasks.length === 0 ? ' is-empty' : ''}`,
-      attr: { 'data-month': month.slice(0, 7) },
-    });
-    const head = section.createDiv({ cls: 'pl-year-month-head' });
-    head.createSpan({ cls: 'pl-year-month-dot' });
-    head.createSpan({
-      cls: 'pl-year-month-label',
-      text: formatMonthLabel(month, ctx.chinese),
-    });
-    head.createSpan({
-      cls: 'pl-year-month-count',
-      text: String(monthTasks.length),
-    });
-    if (monthTasks.length === 0) {
-      section.createDiv({
-        cls: 'pl-year-month-empty',
-        text: t('本月无排期', 'Nothing this month'),
-      });
-      continue;
-    }
-    const list = section.createDiv({ cls: 'pl-year-month-list' });
-    for (const task of monthTasks) {
-      renderYearMonthRow(list, task, ctx);
-    }
-  }
-}
-
-function renderYearMonthRow(
-  parent: HTMLElement,
-  task: TaskNode,
-  ctx: ViewRenderContext,
-): void {
-  const titleText = task.displayText || t('（未命名需求）', '(Untitled requirement)');
-  const row = parent.createDiv({
-    cls: `pl-year-vrow${task.checked ? ' is-done' : ''}`,
-    attr: { 'data-task-id': task.id },
-  });
-  attachTaskContextMenu(row, task, ctx);
-  const main = row.createDiv({ cls: 'pl-year-vrow-main' });
-  createCheckButton(
-    main,
-    task.checked,
-    task.checked ? t('标记为未完成', 'Mark incomplete') : t('标记为完成', 'Mark complete'),
-    () => ctx.actions.toggleTask(task),
-    'pl-check-sm',
-  );
-  const title = main.createEl('button', {
-    cls: 'pl-year-task-title',
-    text: titleText,
-    attr: { type: 'button', title: titleText },
-  });
-  title.addEventListener('click', (event) => {
-    event.stopPropagation();
-    ctx.actions.openTask(task, event);
-  });
-  createIconButton(
-    main,
-    'ellipsis',
-    t('更多操作', 'More actions'),
-    (event) => ctx.actions.openMenu(event, task),
-    'pl-year-more',
-  );
-  const meta = row.createDiv({ cls: 'pl-year-vrow-meta' });
-  if (ctx.projectFilter === ALL_PROJECTS) {
-    const project = meta.createSpan({ cls: 'pl-q-project' });
-    createProjectDot(project, task.project);
-    project.createSpan({
-      text: projectDisplayName(task.project, ctx.chinese),
-    });
-  }
-  const dates = taskDateRange(task);
-  if (dates && task.dailyDate && !task.due && !task.start) {
-    meta.createSpan({
-      cls: 'pl-year-date',
-      text: formatShortDate(dates.end),
-    });
-  } else {
-    createPeriodDateButton(meta, task, ctx);
-  }
-  const doneDate = task.checked ? completionDate(task) : null;
-  if (doneDate) {
-    meta.createSpan({
-      cls: 'pl-year-done-date',
-      text: t(`完成于 ${formatShortDate(doneDate)}`, `Done ${formatShortDate(doneDate)}`),
-    });
-  }
 }

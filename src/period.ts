@@ -243,6 +243,94 @@ export interface MonthSpan {
   clippedEnd: boolean;
 }
 
+export interface ProjectPeriodStat {
+  project: string;
+  done: number;
+  open: number;
+  backlog: number;
+  carryOver: number;
+  completionRate: number | null;
+}
+
+export interface MonthPeriodStat {
+  month: string;
+  done: number;
+  open: number;
+}
+
+export function taskCoversMonth(task: TaskNode, monthIso: string): boolean {
+  const month = monthIso.slice(0, 7);
+  const dates = taskDateRange(task);
+  if (dates) {
+    return dates.start.slice(0, 7) <= month && dates.end.slice(0, 7) >= month;
+  }
+  if (task.checked) {
+    const completed = completionDate(task);
+    return completed !== null && completed.slice(0, 7) === month;
+  }
+  return false;
+}
+
+export function carryOverTasks(tasks: TaskNode[], range: PeriodRange): TaskNode[] {
+  return tasks.filter((task) => {
+    if (task.checked) return false;
+    const dates = taskDateRange(task);
+    return dates !== null && dates.end < range.start;
+  });
+}
+
+export function quartersInRange(range: PeriodRange): PeriodRange[] {
+  if (range.scope === 'quarter') return [range];
+  const quarters: PeriodRange[] = [];
+  for (let index = 0; index < 4; index += 1) {
+    const quarter = quarterRange(range.start, index);
+    if (quarter.end < range.start) continue;
+    if (quarter.start > range.end) break;
+    quarters.push(quarter);
+  }
+  return quarters;
+}
+
+export function buildMonthStats(
+  range: PeriodRange,
+  summary: PeriodSummary,
+): MonthPeriodStat[] {
+  return range.months.map((month) => {
+    const key = month.slice(0, 7);
+    const done = summary.done.filter((task) => {
+      const completed = completionDate(task);
+      return completed !== null && completed.slice(0, 7) === key;
+    }).length;
+    const open = summary.open.filter((task) => taskCoversMonth(task, month)).length;
+    return { month, done, open };
+  });
+}
+
+export function buildProjectPeriodStats(
+  tasks: TaskNode[],
+  summary: PeriodSummary,
+  range: PeriodRange,
+): ProjectPeriodStat[] {
+  const stats = new Map<string, ProjectPeriodStat>();
+  const ensure = (project: string): ProjectPeriodStat => {
+    let entry = stats.get(project);
+    if (!entry) {
+      entry = { project, done: 0, open: 0, backlog: 0, carryOver: 0, completionRate: null };
+      stats.set(project, entry);
+    }
+    return entry;
+  };
+  for (const task of summary.done) ensure(task.project).done += 1;
+  for (const task of summary.open) ensure(task.project).open += 1;
+  for (const task of summary.unscheduled) ensure(task.project).backlog += 1;
+  for (const task of carryOverTasks(tasks, range)) ensure(task.project).carryOver += 1;
+  for (const entry of stats.values()) {
+    const total = entry.done + entry.open;
+    entry.completionRate = total > 0 ? entry.done / total : null;
+  }
+  return [...stats.values()];
+}
+
 export function monthSpanForTask(range: PeriodRange, task: TaskNode): MonthSpan | null {
   const dates = taskDateRange(task);
   if (!dates) return null;

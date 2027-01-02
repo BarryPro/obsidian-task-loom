@@ -1,9 +1,9 @@
 {
   "id": "task-loom",
   "name": "Task Loom",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "minAppVersion": "1.13.0",
-  "description": "Plan nested checkbox tasks by project in hierarchy, board, calendar, timeline, quadrant matrix, quarter review, year timeline, and an hourly day plan sidebar. Dates, times, quadrant markers, and completion write back to Markdown.",
+  "description": "Plan nested checkbox tasks by project in hierarchy, board, calendar, timeline, quadrant matrix, quarterly plan & review, annual review & planning, and an hourly day plan sidebar. Dates, times, quadrant markers, and completion write back to Markdown.",
   "author": "BarryPro",
   "authorUrl": "https://github.com/BarryPro",
   "isDesktopOnly": false

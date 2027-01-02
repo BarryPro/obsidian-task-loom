@@ -6,7 +6,7 @@ import {
   completionDate,
   taskDateRange,
 } from '../period.ts';
-import type { PeriodSummary } from '../period.ts';
+import type { PeriodSummary, ProjectPeriodStat } from '../period.ts';
 import { DAILY_GROUP, projectDisplayName } from '../types.ts';
 import type { TaskNode } from '../types.ts';
 import {
@@ -38,6 +38,7 @@ export function createPeriodDateButton(
   task: TaskNode,
   ctx: ViewRenderContext,
   fallbackLabel?: string,
+  defaultDate?: string,
 ): HTMLButtonElement {
   const label = fallbackLabel ?? taskRangeLabel(task) ?? '';
   const classes = ['pl-q-date-btn'];
@@ -57,7 +58,8 @@ export function createPeriodDateButton(
   button.createSpan({ text: label || t('排期', 'Schedule') });
   button.addEventListener('click', (event) => {
     event.stopPropagation();
-    ctx.actions.openDatePicker(task);
+    if (defaultDate) ctx.actions.openDatePickerAt(task, defaultDate);
+    else ctx.actions.openDatePicker(task);
   });
   return button;
 }
@@ -123,9 +125,10 @@ interface TaskRowOptions {
   dateLabel?: string;
   hideDate?: boolean;
   checked?: boolean;
+  dateDefault?: string;
 }
 
-function renderTaskRow(
+export function renderTaskRow(
   parent: HTMLElement,
   task: TaskNode,
   ctx: ViewRenderContext,
@@ -171,7 +174,7 @@ function renderTaskRow(
     if (options.dateLabel) {
       row.createSpan({ cls: 'pl-period-row-date', text: options.dateLabel });
     } else {
-      createPeriodDateButton(row, task, ctx);
+      createPeriodDateButton(row, task, ctx, undefined, options.dateDefault);
     }
   }
 
@@ -194,6 +197,122 @@ function orderProjects(projects: string[], ctx: ViewRenderContext): string[] {
     if (!ordered.includes(name)) ordered.push(name);
   }
   return ordered;
+}
+
+export function renderProjectStats(
+  host: HTMLElement,
+  stats: ProjectPeriodStat[],
+  ctx: ViewRenderContext,
+  options: { includeBacklogOnly?: boolean } = {},
+): void {
+  const visible = stats.filter((stat) =>
+    stat.done > 0
+    || stat.open > 0
+    || stat.carryOver > 0
+    || (options.includeBacklogOnly === true && stat.backlog > 0),
+  );
+  if (visible.length === 0) return;
+  const ordered = orderProjects(visible.map((stat) => stat.project), ctx)
+    .map((project) => visible.find((stat) => stat.project === project))
+    .filter((stat): stat is ProjectPeriodStat => Boolean(stat));
+  const panel = host.createEl('section', { cls: 'pl-review pl-progress' });
+  const head = panel.createDiv({ cls: 'pl-review-head' });
+  const titleWrap = head.createDiv({ cls: 'pl-review-title-wrap' });
+  const icon = titleWrap.createSpan({ cls: 'pl-review-icon' });
+  setIcon(icon, 'folder');
+  titleWrap.createSpan({ cls: 'pl-review-title', text: t('项目进展', 'Project progress') });
+  head.createSpan({
+    cls: 'pl-review-badge pl-progress-badge',
+    text: t('完成 / 进行中 / 未排期', 'Done / open / backlog'),
+  });
+  const list = panel.createDiv({ cls: 'pl-progress-list' });
+  for (const stat of ordered) {
+    const total = stat.done + stat.open;
+    const rate = stat.completionRate;
+    const row = list.createDiv({
+      cls: `pl-progress-row${total === 0 ? ' is-empty' : ''}`,
+      attr: { 'data-project': stat.project },
+    });
+    const top = row.createDiv({ cls: 'pl-progress-top' });
+    createProjectDot(top, stat.project);
+    top.createSpan({
+      cls: 'pl-progress-name',
+      text: projectDisplayName(stat.project, ctx.chinese),
+    });
+    top.createSpan({
+      cls: 'pl-progress-value',
+      text: total > 0
+        ? `${stat.done}/${total} · ${Math.round((rate ?? 0) * 100)}%`
+        : t('暂无排期', 'Nothing scheduled'),
+    });
+    const bar = row.createDiv({ cls: 'pl-progress-bar' });
+    const fill = bar.createDiv({ cls: 'pl-progress-fill' });
+    fill.style.width = `${Math.round((rate ?? 0) * 100)}%`;
+    const metaParts: string[] = [];
+    if (stat.backlog > 0) {
+      metaParts.push(t(`未排期 ${stat.backlog}`, `${stat.backlog} unscheduled`));
+    }
+    if (stat.carryOver > 0) {
+      metaParts.push(t(`结转 ${stat.carryOver}`, `${stat.carryOver} carried over`));
+    }
+    if (metaParts.length > 0) {
+      row.createSpan({ cls: 'pl-progress-meta', text: metaParts.join(' · ') });
+    }
+  }
+}
+
+export interface TaskSectionOptions {
+  title: string;
+  icon: string;
+  badge?: string;
+  note?: string;
+  emptyText?: string;
+  showProject?: boolean;
+  defaultDate?: string;
+  variant?: 'section' | 'details';
+  open?: boolean;
+  className?: string;
+}
+
+export function renderTaskSection(
+  host: HTMLElement,
+  tasks: TaskNode[],
+  ctx: ViewRenderContext,
+  options: TaskSectionOptions,
+): void {
+  if (tasks.length === 0 && !options.emptyText) return;
+  const collapsible = options.variant === 'details';
+  const classes = `pl-review pl-task-section${options.className ? ` ${options.className}` : ''}`;
+  const panel = collapsible
+    ? host.createEl('details', { cls: classes })
+    : host.createEl('section', { cls: classes });
+  if (collapsible) (panel as HTMLDetailsElement).open = options.open ?? false;
+  const head = collapsible
+    ? panel.createEl('summary', { cls: 'pl-review-head pl-task-section-summary' })
+    : panel.createDiv({ cls: 'pl-review-head' });
+  const titleWrap = head.createSpan({ cls: 'pl-review-title-wrap' });
+  const icon = titleWrap.createSpan({ cls: 'pl-review-icon' });
+  setIcon(icon, options.icon);
+  titleWrap.createSpan({ cls: 'pl-review-title', text: options.title });
+  if (options.badge) {
+    head.createSpan({ cls: 'pl-review-badge pl-task-section-badge', text: options.badge });
+  }
+  if (options.note) panel.createDiv({ cls: 'pl-review-note', text: options.note });
+  if (tasks.length === 0) {
+    panel.createDiv({ cls: 'pl-review-empty', text: options.emptyText ?? '' });
+    return;
+  }
+  const list = panel.createDiv({ cls: 'pl-review-list' });
+  const sorted = tasks
+    .slice()
+    .sort((a, b) =>
+      compareTasksByDate(a, b) || a.project.localeCompare(b.project, 'zh-CN'));
+  for (const task of sorted) {
+    renderTaskRow(list, task, ctx, {
+      showProject: options.showProject ?? ctx.projectFilter === ALL_PROJECTS,
+      dateDefault: options.defaultDate,
+    });
+  }
 }
 
 export function renderReviewPanel(
@@ -308,19 +427,21 @@ export function renderUnscheduledPanel(
   host: HTMLElement,
   tasks: TaskNode[],
   ctx: ViewRenderContext,
+  options: { defaultDate?: string; hint?: string; open?: boolean } = {},
 ): void {
   if (tasks.length === 0) return;
   const details = host.createEl('details', {
     cls: 'pl-unscheduled',
     attr: { 'data-unscheduled': 'true' },
   });
+  details.open = options.open ?? false;
   const summary = details.createEl('summary', { cls: 'pl-unscheduled-summary' });
   summary.createSpan({
     text: t(`未排期需求 · ${tasks.length}`, `Unscheduled · ${tasks.length}`),
   });
   summary.createSpan({
     cls: 'pl-unscheduled-hint',
-    text: t('展开后可安排日期', 'Expand to schedule'),
+    text: options.hint ?? t('展开后可安排日期', 'Expand to schedule'),
   });
   const list = details.createDiv({ cls: 'pl-unscheduled-list' });
   const sorted = tasks
@@ -331,6 +452,7 @@ export function renderUnscheduledPanel(
   for (const task of sorted) {
     renderTaskRow(list, task, ctx, {
       showProject: ctx.projectFilter === ALL_PROJECTS,
+      dateDefault: options.defaultDate,
     });
   }
 }
