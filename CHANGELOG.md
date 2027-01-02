@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.0 — 2027-01-02
+
+- **Drag range edges to reschedule**: hovering the left or right edge of a multi-day bar in the calendar or timeline reveals a resize handle. Drag the left edge to change the start date and the right edge to change the end date, with a live dashed preview, highlighted target days and a floating date badge; changes are written back to the original `⏳` / `📅` line on release and cancelled with `Esc`.
+- Start and end dates stay ordered (dragging past the other edge clamps, shrinking to one day converts to a single `📅` task), time prefixes are preserved, and resizing a daily task's start date moves the task block to the new start day's daily note.
+- Week-split range segments only show the handle for the true start or end of the range; handles are hidden in the compact dot calendar and enlarged for touch devices.
+
 ## 1.19.1 — 2027-01-02
 
 - **Day plan touch fix**: tapping a task title — including compact 30-minute blocks — now opens the adjust-time modal instead of jumping to the note. Open the note from the `⋯` menu → “Open in note”.

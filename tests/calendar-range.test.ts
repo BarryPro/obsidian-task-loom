@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildCalendarRangeLayout,
+  calendarCellIndexAtPoint,
   isMultiDayRangeTask,
+  resizeRangeByEdge,
   taskCoversDay,
   taskOverlapsMonth,
 } from '../src/calendar-range.ts';
@@ -81,4 +83,33 @@ test('checks whether a task covers a day or overlaps a month', () => {
   const startOnly = makeTask({ id: 'b', start: '2026-12-31', due: null });
   assert.equal(taskCoversDay(startOnly, '2026-12-31'), true);
   assert.equal(isMultiDayRangeTask(startOnly), false);
+});
+
+test('resizes range start and end dates while keeping start before end', () => {
+  assert.deepEqual(
+    resizeRangeByEdge('start', '2027-01-01', '2027-01-03', '2026-12-30'),
+    { start: '2026-12-30', end: '2027-01-03' },
+  );
+  assert.deepEqual(
+    resizeRangeByEdge('start', '2027-01-01', '2027-01-03', '2027-01-06'),
+    { start: '2027-01-03', end: '2027-01-03' },
+  );
+  assert.deepEqual(
+    resizeRangeByEdge('end', '2027-01-01', '2027-01-03', '2027-01-05'),
+    { start: '2027-01-01', end: '2027-01-05' },
+  );
+  assert.deepEqual(
+    resizeRangeByEdge('end', '2027-01-01', '2027-01-03', '2026-12-30'),
+    { start: '2027-01-01', end: '2027-01-01' },
+  );
+});
+
+test('maps pointer coordinates to clamped 7-column calendar cells', () => {
+  const rect = { left: 100, top: 50, width: 700, height: 600 };
+  assert.equal(calendarCellIndexAtPoint(100, 50, rect), 0);
+  assert.equal(calendarCellIndexAtPoint(250, 150, rect), 8);
+  assert.equal(calendarCellIndexAtPoint(799, 649, rect), 41);
+  assert.equal(calendarCellIndexAtPoint(40, 10, rect), 0);
+  assert.equal(calendarCellIndexAtPoint(900, 900, rect), 41);
+  assert.equal(calendarCellIndexAtPoint(100, 50, { ...rect, width: 0 }), -1);
 });

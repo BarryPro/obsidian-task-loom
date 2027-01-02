@@ -1,10 +1,12 @@
 import { setIcon } from 'obsidian';
 import {
   buildCalendarRangeLayout,
+  calendarCellIndexAtPoint,
   isMultiDayRangeTask,
   taskCoversDay,
   taskOverlapsMonth,
 } from '../calendar-range.ts';
+import type { RangeResizeEdge } from '../calendar-range.ts';
 import {
   buildMonthGrid,
   diffDays,
@@ -30,6 +32,7 @@ import {
   renderEmpty,
 } from './context.ts';
 import type { ViewRenderContext } from './context.ts';
+import { attachRangeResizeHandle } from './range-resize.ts';
 
 export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): void {
   const scoped = ctx.tasks.filter((task) => matchesProject(task, ctx.projectFilter));
@@ -334,6 +337,100 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
   }
 
   const rangeLayer = grid.createDiv({ cls: 'pl-cal-ranges' });
+  let rangeClickSuppressUntil = 0;
+
+  const attachRangeResize = (
+    handle: HTMLElement,
+    task: TaskNode,
+    edge: RangeResizeEdge,
+    bar: HTMLElement,
+  ): void => {
+    if (!task.start || !task.due) return;
+    const originalStart = task.start;
+    const originalEnd = task.due;
+    const previewEls: HTMLElement[] = [];
+    const clearPreview = (): void => {
+      while (previewEls.length > 0) previewEls.pop()?.remove();
+      for (const el of cellEls.values()) {
+        el.classList.remove('is-resize-preview', 'is-resize-start', 'is-resize-end');
+        const iso = el.dataset.date;
+        const index = cells.findIndex((cell) => cell.iso === iso);
+        const lanes = index >= 0
+          ? (rangeLayout.lanesByWeek[Math.floor(index / 7)] ?? 0)
+          : 0;
+        if (lanes > 0) el.style.setProperty('--pl-cal-range-lanes', String(lanes));
+        else el.style.removeProperty('--pl-cal-range-lanes');
+      }
+    };
+    const renderPreview = (start: string, end: string): void => {
+      clearPreview();
+      const startIndex = cells.findIndex((cell) => cell.iso === start);
+      const endIndex = cells.findIndex((cell) => cell.iso === end);
+      for (const [iso, el] of cellEls) {
+        if (iso < start || iso > end) continue;
+        el.classList.add('is-resize-preview');
+        if (iso === start) el.classList.add('is-resize-start');
+        if (iso === end) el.classList.add('is-resize-end');
+      }
+      if (startIndex < 0 || endIndex < startIndex) return;
+      const startWeek = Math.floor(startIndex / 7);
+      const endWeek = Math.floor(endIndex / 7);
+      for (let week = startWeek; week <= endWeek; week += 1) {
+        const lanes = rangeLayout.lanesByWeek[week] ?? 0;
+        const colStart = week === startWeek ? startIndex % 7 : 0;
+        const colEnd = week === endWeek ? endIndex % 7 : 6;
+        const ghost = rangeLayer.createDiv({
+          cls: 'pl-cal-range pl-cal-range-draft pl-cal-range-resize',
+          text: start === end
+            ? formatShortDate(start)
+            : `${formatShortDate(start)} → ${formatShortDate(end)}`,
+        });
+        ghost.style.gridRow = String(week + 1);
+        ghost.style.gridColumn = `${colStart + 1} / ${colEnd + 2}`;
+        ghost.style.setProperty('--pl-lane', String(lanes));
+        previewEls.push(ghost);
+        for (const [iso, el] of cellEls) {
+          if (iso < start || iso > end) continue;
+          const index = cells.findIndex((cell) => cell.iso === iso);
+          if (Math.floor(index / 7) === week) {
+            el.style.setProperty('--pl-cal-range-lanes', String(lanes + 1));
+          }
+        }
+      }
+    };
+    attachRangeResizeHandle(handle, {
+      edge,
+      originalStart,
+      originalEnd,
+      resolveDate: (clientX, clientY) => {
+        const index = calendarCellIndexAtPoint(
+          clientX,
+          clientY,
+          grid.getBoundingClientRect(),
+          6,
+        );
+        return index >= 0 ? (cells[index]?.iso ?? null) : null;
+      },
+      onPreview: (start, end) => {
+        bar.classList.add('is-resize-origin');
+        grid.classList.add('is-resizing-range');
+        renderPreview(start, end);
+      },
+      onCleanup: () => {
+        bar.classList.remove('is-resize-origin');
+        grid.classList.remove('is-resizing-range');
+        clearPreview();
+      },
+      onCommit: (start, end) => {
+        rangeClickSuppressUntil = Date.now() + 400;
+        ctx.actions.setDateRange(task, start, end);
+      },
+      onPress: () => {
+        rangeClickSuppressUntil = Date.now() + 400;
+      },
+    });
+  };
+
   for (const segment of rangeLayout.segments) {
     const task = segment.task;
     if (!task.start || !task.due) continue;
@@ -347,6 +444,8 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     if (segment.continuesAfter) classes.push('is-continued-after');
     if (segment.colStart === 0) classes.push('is-week-start');
     if (segment.colEnd === 6) classes.push('is-week-end');
+    if (!segment.continuesBefore) classes.push('has-start-handle');
+    if (!segment.continuesAfter) classes.push('has-end-handle');
     const bar = rangeLayer.createDiv({
       cls: classes.join(' '),
       attr: {
@@ -358,6 +457,20 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     bar.style.gridRow = String(segment.week + 1);
     bar.style.gridColumn = `${segment.colStart + 1} / ${segment.colEnd + 2}`;
     bar.style.setProperty('--pl-lane', String(segment.lane));
+    const createResizeHandle = (edge: RangeResizeEdge): void => {
+      const label = edge === 'start'
+        ? t('拖动调整开始日期', 'Drag to change start date')
+        : t('拖动调整结束日期', 'Drag to change end date');
+      const handle = bar.createSpan({
+        cls: `pl-range-handle pl-cal-range-handle is-${edge}`,
+        attr: {
+          'aria-label': label,
+          title: label,
+        },
+      });
+      attachRangeResize(handle, task, edge, bar);
+    };
+    if (!segment.continuesBefore) createResizeHandle('start');
     const rangeLabel = bar.createEl('button', {
       cls: 'pl-cal-range-label',
       text: task.displayText || t('（未命名需求）', '(Untitled requirement)'),
@@ -369,11 +482,13 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
     });
     rangeLabel.addEventListener('click', (event) => {
       event.stopPropagation();
+      if (Date.now() < rangeClickSuppressUntil) return;
       ctx.actions.openDatePicker(task);
     });
     bar.addEventListener('click', (event) => {
-      if ((event.target as HTMLElement).closest('.pl-cal-range-more')) return;
+      if ((event.target as HTMLElement).closest('.pl-cal-range-more, .pl-cal-range-handle')) return;
       event.stopPropagation();
+      if (Date.now() < rangeClickSuppressUntil) return;
       ctx.actions.openDatePicker(task);
     });
     createIconButton(
@@ -383,6 +498,7 @@ export function renderCalendarView(host: HTMLElement, ctx: ViewRenderContext): v
       (event) => ctx.actions.openMenu(event, task),
       'pl-cal-range-more',
     );
+    if (!segment.continuesAfter) createResizeHandle('end');
   }
 
   const inlineEls: HTMLElement[] = [];

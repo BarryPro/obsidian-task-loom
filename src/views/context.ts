@@ -32,6 +32,7 @@ export interface ViewActions {
   openMenu(event: MouseEvent, task: TaskNode): void;
   openProject(project: ProjectInfo, event?: MouseEvent): void;
   setDue(task: TaskNode, iso: string): void;
+  setDateRange(task: TaskNode, startDate: string, endDate: string): void;
   moveToBucket(task: TaskNode, bucket: BoardBucket): void;
   openCreateTask(start: string, end: string): void;
   setQuadrant(task: TaskNode, quadrant: QuadrantId): void;

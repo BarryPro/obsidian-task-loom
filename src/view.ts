@@ -488,6 +488,15 @@ export class TaskLoomView extends ItemView {
       setDue: (task, iso) => {
         void this.plugin.setTaskDue(task, iso);
       },
+      setDateRange: (task, startDate, endDate) => {
+        void this.plugin.setTaskSchedule(task, {
+          title: task.displayText,
+          startDate,
+          endDate,
+          start: task.timeStart,
+          end: task.timeEnd,
+        });
+      },
       moveToBucket: (task, bucket) => {
         void this.plugin.moveTaskToBucket(task, bucket);
       },

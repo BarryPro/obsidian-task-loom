@@ -1687,6 +1687,26 @@
   box-shadow: inset 0 0 0 2px var(--interactive-accent);
 }
 
+.pl-cal-day.is-resize-preview {
+  background: color-mix(in srgb, var(--interactive-accent) 13%, var(--background-primary));
+}
+
+.pl-cal-day.is-resize-start {
+  box-shadow: inset 2px 0 0 var(--interactive-accent);
+}
+
+.pl-cal-day.is-resize-end {
+  box-shadow: inset -2px 0 0 var(--interactive-accent);
+}
+
+.pl-cal-day.is-resize-start.is-resize-end {
+  box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+
+.pl-cal-grid.is-resizing-range .pl-cal-day {
+  cursor: ew-resize;
+}
+
 .pl-cal-surface.is-range-selecting,
 .pl-cal-surface.is-range-selecting * {
   user-select: none;
@@ -1813,6 +1833,95 @@
 
 .pl-root .pl-cal-range-more:hover {
   background: color-mix(in srgb, var(--text-muted) 14%, transparent);
+}
+
+.pl-root .pl-cal-range {
+  position: relative;
+}
+
+.pl-root .pl-cal-range.has-start-handle {
+  padding-left: 8px;
+}
+
+.pl-root .pl-cal-range.has-end-handle {
+  padding-right: 9px;
+}
+
+.pl-root .pl-range-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.pl-root .pl-range-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 9px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--pl-accent) 78%, var(--text-normal));
+  transform: translate(-50%, -50%);
+}
+
+.pl-root .pl-range-handle.is-start {
+  left: 0;
+}
+
+.pl-root .pl-range-handle.is-end {
+  right: 0;
+}
+
+.pl-root .pl-range-handle:hover::after {
+  height: 12px;
+}
+
+.pl-root .pl-cal-range:hover .pl-range-handle,
+.pl-root .pl-cal-range:focus-within .pl-range-handle,
+.pl-root .pl-cal-range.is-resize-origin .pl-range-handle,
+.pl-root .pl-tl-bar:hover .pl-range-handle,
+.pl-root .pl-tl-bar:focus-within .pl-range-handle,
+.pl-root .pl-tl-bar.is-resize-origin .pl-range-handle {
+  opacity: 1;
+}
+
+.pl-root .pl-cal-range.is-resize-origin,
+.pl-root .pl-tl-bar.is-resize-origin {
+  opacity: 0.45;
+}
+
+.pl-root .pl-cal-range.pl-cal-range-resize {
+  pointer-events: none;
+}
+
+.pl-range-resize-badge {
+  position: fixed;
+  z-index: 9999;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 5px 18px color-mix(in srgb, var(--interactive-accent) 28%, transparent);
+  pointer-events: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .pl-root .pl-tl-bar .pl-range-handle,
+  .pl-root .pl-cal-range .pl-range-handle {
+    width: 10px;
+    opacity: 0.85;
+  }
 }
 
 .pl-root .pl-cal-range.pl-cal-range-draft {
@@ -2702,6 +2811,25 @@
   height: 6px;
   border: 1.5px solid var(--pl-accent);
   background: transparent;
+}
+
+.pl-root .pl-tl-bar {
+  position: relative;
+}
+
+.pl-root .pl-tl-bar-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-root .pl-tl-bar.has-start-handle {
+  padding-left: 11px;
+}
+
+.pl-root .pl-tl-bar.has-end-handle {
+  padding-right: 11px;
 }
 
 .pl-tl-empty-row {
@@ -4665,6 +4793,11 @@
     box-shadow: none;
   }
 
+  .pl-root .pl-cal-range.has-start-handle,
+  .pl-root .pl-cal-range.has-end-handle {
+    padding: 0;
+  }
+
   .pl-root .pl-cal-range.is-continued-before {
     border-radius: 0 2px 2px 0;
   }
@@ -4678,7 +4811,8 @@
   }
 
   .pl-root .pl-cal-range .pl-cal-range-label,
-  .pl-root .pl-cal-range-more {
+  .pl-root .pl-cal-range-more,
+  .pl-root .pl-cal-range-handle {
     display: none;
   }
 
@@ -6373,12 +6507,28 @@ body.is-mobile .pl-calendar-layout {
   padding: 0 6px;
 }
 
+.is-tablet .pl-root button.pl-tl-bar.has-start-handle {
+  padding-left: 11px;
+}
+
+.is-tablet .pl-root button.pl-tl-bar.has-end-handle {
+  padding-right: 11px;
+}
+
 .is-tablet .pl-root button.pl-tl-bar.pl-tl-marker {
   padding: 0;
 }
 
 .is-tablet .pl-root button.pl-cal-range {
   padding: 0 5px;
+}
+
+.is-tablet .pl-root button.pl-cal-range.has-start-handle {
+  padding-left: 8px;
+}
+
+.is-tablet .pl-root button.pl-cal-range.has-end-handle {
+  padding-right: 9px;
 }
 
 .is-tablet .pl-root button.pl-board-jump-btn {

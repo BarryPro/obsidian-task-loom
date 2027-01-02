@@ -16,6 +16,45 @@ export interface CalendarRangeLayout {
   lanesByWeek: number[];
 }
 
+export type RangeResizeEdge = 'start' | 'end';
+
+export interface RangeDates {
+  start: string;
+  end: string;
+}
+
+export function resizeRangeByEdge(
+  edge: RangeResizeEdge,
+  originalStart: string,
+  originalEnd: string,
+  pointerDate: string,
+): RangeDates {
+  if (edge === 'start') {
+    return {
+      start: pointerDate < originalEnd ? pointerDate : originalEnd,
+      end: originalEnd,
+    };
+  }
+  return {
+    start: originalStart,
+    end: pointerDate > originalStart ? pointerDate : originalStart,
+  };
+}
+
+export function calendarCellIndexAtPoint(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+  weeks = 6,
+): number {
+  if (rect.width <= 0 || rect.height <= 0 || weeks <= 0) return -1;
+  const xRatio = (clientX - rect.left) / rect.width;
+  const yRatio = (clientY - rect.top) / rect.height;
+  const column = Math.min(6, Math.max(0, Math.floor(xRatio * 7)));
+  const week = Math.min(weeks - 1, Math.max(0, Math.floor(yRatio * weeks)));
+  return week * 7 + column;
+}
+
 export function isMultiDayRangeTask(
   task: Pick<TaskNode, 'start' | 'due'>,
 ): boolean {
