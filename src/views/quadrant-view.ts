@@ -3,6 +3,7 @@ import { formatShortDate } from '../dates.ts';
 import { t } from '../i18n.ts';
 import { isRequirement, taskMap, taskProgress } from '../parser.ts';
 import {
+  limitQuadrantTasks,
   QUADRANTS,
   quadrantHint,
   quadrantTitle,
@@ -90,8 +91,15 @@ export function renderQuadrantMatrix(
   const matrix = host.createDiv({ cls: 'pl-q-matrix' });
   for (const quadrant of QUADRANTS) {
     const quadrantTasks = (grouped.get(quadrant) ?? []).slice().sort(sortMatrixTasks);
+    const expanded = ctx.expandedQuadrants.has(quadrant);
+    const { visible, hiddenCount } = limitQuadrantTasks(
+      quadrantTasks,
+      ctx.quadrantMaxItems,
+      expanded,
+    );
+    const showAll = expanded && hiddenCount > 0;
     const card = matrix.createDiv({
-      cls: `pl-q-card pl-q-${quadrant}${quadrantTasks.length === 0 ? ' is-empty' : ''}`,
+      cls: `pl-q-card pl-q-${quadrant}${quadrantTasks.length === 0 ? ' is-empty' : ''}${showAll ? ' is-expanded' : ''}`,
       attr: {
         'data-quadrant': quadrant,
         'aria-label': quadrantTitle(quadrant, ctx.chinese),
@@ -115,7 +123,7 @@ export function renderQuadrantMatrix(
       text: quadrantHint(quadrant, ctx.chinese),
     });
 
-    const list = card.createDiv({ cls: 'pl-q-list' });
+    const list = card.createDiv({ cls: `pl-q-list${showAll ? ' is-expanded' : ''}` });
     if (quadrantTasks.length === 0) {
       list.createDiv({
         cls: 'pl-q-empty',
@@ -127,8 +135,30 @@ export function renderQuadrantMatrix(
       });
       continue;
     }
-    for (const task of quadrantTasks) {
+    for (const task of visible) {
       renderQuadrantItem(list, task, ctx, byId);
+    }
+    if (hiddenCount > 0) {
+      const moreRow = card.createDiv({ cls: 'pl-q-more-row' });
+      moreRow.createEl('button', {
+        cls: 'pl-q-more',
+        text: showAll
+          ? t(
+            `收起，只显示前 ${ctx.quadrantMaxItems} 条`,
+            `Show first ${ctx.quadrantMaxItems} only`,
+          )
+          : t(
+            `展开其余 ${hiddenCount} 条（共 ${quadrantTasks.length} 条）`,
+            `Show ${hiddenCount} more (${quadrantTasks.length} total)`,
+          ),
+        attr: {
+          type: 'button',
+          'aria-expanded': showAll ? 'true' : 'false',
+        },
+      }).addEventListener('click', (event) => {
+        event.stopPropagation();
+        ctx.toggleQuadrantExpanded(quadrant);
+      });
     }
   }
 }

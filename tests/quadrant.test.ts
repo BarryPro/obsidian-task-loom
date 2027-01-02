@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   applyQuadrantToLine,
   dateUrgency,
+  limitQuadrantTasks,
+  normalizeQuadrantMaxItems,
   normalizeQuadrantUrgentDays,
   parseQuadrantMarkers,
   quadrantFromFlags,
@@ -63,6 +65,24 @@ test('quadrant defaults: requirements are important and dates drive urgency', ()
   assert.equal(taskQuadrant(task({ due: '2026-12-31' }), TODAY), 'q1');
   assert.equal(taskQuadrant(task({ due: '2027-02-01' }), TODAY), 'q2');
   assert.equal(taskQuadrant(task(), TODAY), 'q2');
+});
+
+test('quadrant display limit: defaults to 8 and supports 5/8/10/15/unlimited', () => {
+  assert.equal(normalizeQuadrantMaxItems(undefined), 8);
+  assert.equal(normalizeQuadrantMaxItems(5), 5);
+  assert.equal(normalizeQuadrantMaxItems('10'), 10);
+  assert.equal(normalizeQuadrantMaxItems(15), 15);
+  assert.equal(normalizeQuadrantMaxItems(0), 0);
+  assert.equal(normalizeQuadrantMaxItems(7), 8);
+
+  const tasks = Array.from({ length: 12 }, (_, index) => index + 1);
+  assert.deepEqual(limitQuadrantTasks(tasks, 0, false), { visible: tasks, hiddenCount: 0 });
+  assert.deepEqual(limitQuadrantTasks(tasks, 8, false), {
+    visible: [1, 2, 3, 4, 5, 6, 7, 8],
+    hiddenCount: 4,
+  });
+  assert.deepEqual(limitQuadrantTasks(tasks, 8, true), { visible: tasks, hiddenCount: 4 });
+  assert.deepEqual(limitQuadrantTasks(tasks, 15, false), { visible: tasks, hiddenCount: 0 });
 });
 
 test('explicit markers override date defaults', () => {

@@ -23,6 +23,7 @@ import {
   quadrantTitle,
   taskQuadrant,
 } from './quadrant.ts';
+import type { QuadrantId } from './quadrant.ts';
 import { projectDisplayName } from './types.ts';
 import type { BoardBucket, GalleryState, ProjectInfo, TaskNode, ViewMode } from './types.ts';
 import { renderBoardView } from './views/board-view.ts';
@@ -60,6 +61,8 @@ export class TaskLoomView extends ItemView {
   private showCompleted = false;
   private showBacklog = true;
   private collapsedIds = new Set<string>();
+  private expandedQuadrants = new Set<QuadrantId>();
+  private lastQuadrantMaxItems: number | null = null;
   private calendarMonth = monthStart(todayIso());
   private selectedDate = todayIso();
   private calendarScrollTop = 0;
@@ -230,6 +233,10 @@ export class TaskLoomView extends ItemView {
   }
 
   private render(): void {
+    if (this.lastQuadrantMaxItems !== this.plugin.settings.quadrantMaxItems) {
+      if (this.lastQuadrantMaxItems !== null) this.expandedQuadrants.clear();
+      this.lastQuadrantMaxItems = this.plugin.settings.quadrantMaxItems;
+    }
     const host = this.viewEl ?? this.contentEl;
     if (this.viewMode !== 'calendar' && this.inlineDraft) {
       this.inlineDraft = null;
@@ -524,6 +531,8 @@ export class TaskLoomView extends ItemView {
       chinese: isChinese(),
       thisWeekMode: this.plugin.settings.thisWeekMode,
       quadrantUrgentDays: this.plugin.settings.quadrantUrgentDays,
+      quadrantMaxItems: this.plugin.settings.quadrantMaxItems,
+      expandedQuadrants: this.expandedQuadrants,
       boardLabels: this.plugin.settings.boardLabels,
       collapsedIds: this.collapsedIds,
       calendarMonth: this.calendarMonth,
@@ -565,6 +574,11 @@ export class TaskLoomView extends ItemView {
       toggleCollapsed: (id) => {
         if (this.collapsedIds.has(id)) this.collapsedIds.delete(id);
         else this.collapsedIds.add(id);
+        this.render();
+      },
+      toggleQuadrantExpanded: (quadrant) => {
+        if (this.expandedQuadrants.has(quadrant)) this.expandedQuadrants.delete(quadrant);
+        else this.expandedQuadrants.add(quadrant);
         this.render();
       },
       toggleBacklog: () => {

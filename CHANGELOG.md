@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.0 — 2027-01-02
+
+- **Cap items shown per quadrant**: each quadrant now shows at most 8 tasks by default. Overflow collapses behind a “Show N more” button; expanding scrolls inside that quadrant (max 420px / 58vh) so one busy quadrant no longer pushes the other quadrants off screen.
+- Added a **Max items per quadrant** setting under Settings → Task Loom → Quadrant & review, with options 5 / 8 / 10 / 15 / unlimited. Changing the limit resets any expanded quadrant.
+- The count badge still shows the full number of tasks in that quadrant, and the collapse/expand state stays while switching views or dragging cards.
+
 ## 1.20.0 — 2027-01-02
 
 - **Drag range edges to reschedule**: hovering the left or right edge of a multi-day bar in the calendar or timeline reveals a resize handle. Drag the left edge to change the start date and the right edge to change the end date, with a live dashed preview, highlighted target days and a floating date badge; changes are written back to the original `⏳` / `📅` line on release and cancelled with `Esc`.

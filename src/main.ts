@@ -32,6 +32,7 @@ import { normalizeOpenFileMode, shouldOpenInDrawer } from './open-mode.ts';
 import type { OpenFileMode } from './open-mode.ts';
 import {
   dateUrgency,
+  normalizeQuadrantMaxItems,
   normalizeQuadrantUrgentDays,
 } from './quadrant.ts';
 import type { QuadrantId } from './quadrant.ts';
@@ -987,6 +988,7 @@ export default class TaskLoomPlugin extends Plugin {
     next.dayPlanActiveEnd = dayPlanActive.end;
     next.dayPlanDefaultMinutes = normalizeDayPlanDefaultMinutes(next.dayPlanDefaultMinutes);
     next.quadrantUrgentDays = normalizeQuadrantUrgentDays(next.quadrantUrgentDays);
+    next.quadrantMaxItems = normalizeQuadrantMaxItems(next.quadrantMaxItems);
     this.settings = next;
     await this.saveData(this.settings);
     await this.store.rebuild();
@@ -1037,6 +1039,7 @@ export default class TaskLoomPlugin extends Plugin {
       dayPlanActiveEnd: dayPlanActive.end,
       dayPlanDefaultMinutes: normalizeDayPlanDefaultMinutes(saved?.dayPlanDefaultMinutes),
       quadrantUrgentDays: normalizeQuadrantUrgentDays(saved?.quadrantUrgentDays),
+      quadrantMaxItems: normalizeQuadrantMaxItems(saved?.quadrantMaxItems),
     };
   }
 

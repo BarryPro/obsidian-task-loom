@@ -52,6 +52,8 @@ export interface ViewRenderContext {
   chinese: boolean;
   thisWeekMode: ThisWeekMode;
   quadrantUrgentDays: number;
+  quadrantMaxItems: number;
+  expandedQuadrants: Set<QuadrantId>;
   boardLabels: Partial<Record<BoardBucket, string>>;
   collapsedIds: Set<string>;
   calendarMonth: string;
@@ -70,6 +72,7 @@ export interface ViewRenderContext {
   submitInlineCreate(start: string, end: string, title: string): void;
   editInlineCreate(start: string, end: string, title: string): void;
   toggleCollapsed(id: string): void;
+  toggleQuadrantExpanded(quadrant: QuadrantId): void;
   toggleBacklog(): void;
   setCalendarMonth(monthIso: string): void;
   selectDate(iso: string): void;

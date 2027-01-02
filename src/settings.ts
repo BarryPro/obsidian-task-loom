@@ -12,7 +12,7 @@ import { normalizeDailyNotesRange } from './daily.ts';
 import { normalizeThisWeekMode } from './dates.ts';
 import { isChinese, t } from './i18n.ts';
 import { normalizeOpenFileMode } from './open-mode.ts';
-import { normalizeQuadrantUrgentDays } from './quadrant.ts';
+import { normalizeQuadrantMaxItems, normalizeQuadrantUrgentDays } from './quadrant.ts';
 import {
   parseDayPlanActiveEnd,
   parseDayPlanActiveStart,
@@ -274,6 +274,24 @@ export class TaskLoomSettingTab extends PluginSettingTab {
             },
           },
           {
+            name: t('每象限最多展示', 'Max items per quadrant'),
+            desc: t(
+              '每个象限最多直接展示这些任务，超出部分折叠为「展开其余 N 条」，展开后只在该象限内滚动，避免一个象限把其他象限挤出屏幕。',
+              'Show at most this many tasks per quadrant. The rest collapse behind “Show N more” and scroll inside that quadrant when expanded, so one quadrant never pushes the others off screen.',
+            ),
+            control: {
+              type: 'dropdown',
+              key: 'quadrantMaxItems',
+              options: {
+                '5': t('5 条', '5 items'),
+                '8': t('8 条（默认）', '8 items (default)'),
+                '10': t('10 条', '10 items'),
+                '15': t('15 条', '15 items'),
+                '0': t('不限制', 'No limit'),
+              },
+            },
+          },
+          {
             name: t('四象限标记写法', 'Quadrant marker syntax'),
             desc: t(
               '在任务行写 ⏫ 表示重要、🔽 表示不重要，🔥 表示紧急、🧊 表示不紧急；这些标记会自动隐藏，不会出现在任务标题里。删除这些标记即恢复按日期自动判断。',
@@ -422,8 +440,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
           {
             name: t('恢复默认设置', 'Restore defaults'),
             desc: t(
-              '恢复默认目录、排除列表、扫描模式、日报与 Thino、每日活跃时间、四象限判定、触屏交互、本周分界与看板列名。不会修改任何笔记。',
-              'Restore the default folders, exclusions, scope, daily/Thino options, daily active hours, quadrant window, touch interaction, week boundary, and board labels. Notes are untouched.',
+              '恢复默认目录、排除列表、扫描模式、日报与 Thino、每日活跃时间、四象限判定与展示上限、触屏交互、本周分界与看板列名。不会修改任何笔记。',
+              'Restore the default folders, exclusions, scope, daily/Thino options, daily active hours, quadrant window and display limit, touch interaction, week boundary, and board labels. Notes are untouched.',
             ),
             render: (setting) => {
               setting.addButton((button) => {
@@ -473,6 +491,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
         return String(this.plugin.settings.dayPlanDefaultMinutes);
       case 'quadrantUrgentDays':
         return String(this.plugin.settings.quadrantUrgentDays);
+      case 'quadrantMaxItems':
+        return String(this.plugin.settings.quadrantMaxItems);
       default:
         if (key.startsWith(BOARD_LABEL_KEY_PREFIX)) {
           const bucket = key.slice(BOARD_LABEL_KEY_PREFIX.length);
@@ -580,6 +600,11 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       case 'quadrantUrgentDays':
         await this.plugin.updateSettings({
           quadrantUrgentDays: normalizeQuadrantUrgentDays(value),
+        });
+        break;
+      case 'quadrantMaxItems':
+        await this.plugin.updateSettings({
+          quadrantMaxItems: normalizeQuadrantMaxItems(value),
         });
         break;
       default:

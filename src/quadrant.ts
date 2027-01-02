@@ -5,6 +5,8 @@ export type QuadrantId = 'q1' | 'q2' | 'q3' | 'q4';
 
 export const QUADRANTS: QuadrantId[] = ['q1', 'q2', 'q3', 'q4'];
 export const QUADRANT_URGENT_DAY_OPTIONS = [3, 7, 14];
+export const QUADRANT_MAX_ITEM_OPTIONS = [5, 8, 10, 15];
+export const DEFAULT_QUADRANT_MAX_ITEMS = 8;
 
 const IMPORTANT_MARKERS = /[⏫🔺🔼]/u;
 const NOT_IMPORTANT_MARKERS = /[🔽⏬]/u;
@@ -30,6 +32,28 @@ export function normalizeQuadrantUrgentDays(value: unknown): number {
   if (!Number.isFinite(parsed)) return 7;
   const rounded = Math.round(parsed);
   return QUADRANT_URGENT_DAY_OPTIONS.includes(rounded) ? rounded : 7;
+}
+
+export function normalizeQuadrantMaxItems(value: unknown): number {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(parsed)) return DEFAULT_QUADRANT_MAX_ITEMS;
+  const rounded = Math.round(parsed);
+  if (rounded === 0) return 0;
+  return QUADRANT_MAX_ITEM_OPTIONS.includes(rounded) ? rounded : DEFAULT_QUADRANT_MAX_ITEMS;
+}
+
+export function limitQuadrantTasks<T>(
+  tasks: T[],
+  maxItems: number,
+  expanded: boolean,
+): { visible: T[]; hiddenCount: number } {
+  if (maxItems <= 0 || tasks.length <= maxItems) {
+    return { visible: tasks, hiddenCount: 0 };
+  }
+  return {
+    visible: expanded ? tasks : tasks.slice(0, maxItems),
+    hiddenCount: tasks.length - maxItems,
+  };
 }
 
 export function quadrantFlags(quadrant: QuadrantId): { important: boolean; urgent: boolean } {

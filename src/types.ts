@@ -52,6 +52,7 @@ export interface TaskLoomSettings {
   dayPlanActiveEnd: string;
   dayPlanDefaultMinutes: number;
   quadrantUrgentDays: number;
+  quadrantMaxItems: number;
 }
 
 export const DEFAULT_PROJECTS_FOLDER = '1-Projects 项目';
@@ -77,6 +78,7 @@ export const DEFAULT_SETTINGS: TaskLoomSettings = {
   dayPlanActiveEnd: '24:00',
   dayPlanDefaultMinutes: 30,
   quadrantUrgentDays: 7,
+  quadrantMaxItems: 8,
 };
 
 export interface ProjectInfo {
