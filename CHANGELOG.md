@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.3 — 2027-01-02
+
+- **Touch devices use the desktop's compact density**: phone and foldable controls no longer inflate to 13.5–14.5px text with 22px checkboxes and 34–42px rows. Typography, checkboxes, row heights, chips, board cards and timeline rows now follow the same compact scale as desktop, so unfolded foldables fit as much content as the desktop view.
+- **Flat surfaces on touch**: removed the boxed backlog panel, bordered requirement cards and rounded board columns; rows, cards and chips use flat separators and subtle accent edges, with smaller radii and no shadows. Calendar bars and timeline bars are flat single-line chips.
+- Kept comfortable touch hit areas via invisible vertical padding around the smaller row/chip action buttons.
+
 ## 1.22.2 — 2027-01-02
 
 - **Mobile / foldable text fit**: task titles in the timeline rows and in the calendar / timeline 「未排期」 backlog no longer end with an ellipsis — they wrap so the full title is readable, and timeline rows grow to fit the wrapped name.

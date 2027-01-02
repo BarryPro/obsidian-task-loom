@@ -4849,9 +4849,9 @@
 
 @media (hover: none), (pointer: coarse) {
   .pl-root {
-    --pl-check-size: 22px;
-    --pl-check-sm-size: 20px;
-    font-size: 13.5px;
+    --pl-check-size: 18px;
+    --pl-check-sm-size: 16px;
+    font-size: 12px;
   }
 
   .pl-header {
@@ -4883,17 +4883,17 @@
   }
 
   .pl-root .pl-check {
-    border-radius: 6px;
+    border-radius: 4px;
   }
 
   .pl-root .pl-check::before {
     position: absolute;
-    inset: -8px -4px -8px -8px;
+    inset: -9px -7px -9px -9px;
     content: '';
   }
 
   .pl-root .pl-check-sm::before {
-    inset: -6px -4px -6px -6px;
+    inset: -8px -6px -8px -8px;
   }
 
   .pl-root .pl-check::after {
@@ -4907,358 +4907,359 @@
   }
 
   .pl-root .pl-filter-btn {
-    height: 36px;
-    font-size: 13px;
-  }
-
-  .pl-root .pl-tab {
-    height: 32px;
-    font-size: 12.5px;
-  }
-
-  .pl-root .pl-switch {
-    height: 36px;
-  }
-
-  .pl-switch-track {
-    flex-basis: 30px;
-    width: 30px;
-    height: 18px;
-  }
-
-  .pl-switch-thumb {
-    width: 14px;
-    height: 14px;
-  }
-
-  .pl-switch[aria-checked='true'] .pl-switch-thumb {
-    transform: translateX(12px);
-  }
-
-  .pl-root .pl-icon-btn {
-    flex-basis: 36px;
-    width: 36px;
-    height: 36px;
-  }
-
-  .pl-icon-btn svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .pl-root .pl-ghost-btn {
-    height: 34px;
-    padding: 0 10px;
-    font-size: 12.5px;
-  }
-
-  .pl-root .pl-nav-btn {
-    flex-basis: 34px;
-    width: 34px;
-    height: 34px;
-  }
-
-  .pl-root .pl-date-chip {
-    height: 32px;
-    padding: 0 10px;
+    height: 30px;
     font-size: 12px;
   }
 
-  .pl-root .pl-date-chip.is-compact {
-    height: 30px;
-    padding: 0 8px;
-  }
-
-  .pl-root .pl-schedule-btn {
-    flex-basis: 34px;
-    width: 34px;
-    height: 34px;
-  }
-
-  .pl-schedule-btn svg {
-    width: 17px;
-    height: 17px;
-  }
-
-  .pl-backlog-head {
-    min-height: 44px;
-    padding: 8px 10px;
-  }
-
-  .pl-backlog-hint {
-    font-size: 10.5px;
-  }
-
-  .pl-root .pl-backlog-collapse {
-    flex-basis: 32px;
-    width: 32px;
-    height: 32px;
-  }
-
-  .pl-row {
-    gap: 8px;
-    min-height: 42px;
-    padding: 4px 6px 4px 7px;
-  }
-
-  .pl-root .pl-row-title {
-    font-size: 13px;
-  }
-
-  .pl-root .pl-row-schedule {
-    flex-basis: 34px;
-    width: 34px;
-    height: 34px;
-    opacity: 1;
-  }
-
-  .pl-root .pl-row-more {
-    flex-basis: 34px;
-    width: 34px;
-    height: 34px;
-    opacity: 1;
-  }
-
-  .pl-root .pl-child-more {
-    flex-basis: 30px;
-    width: 30px;
-    height: 30px;
-    margin-top: -4px;
-    opacity: 1;
-  }
-
-  .pl-root .pl-tl-more {
-    flex-basis: 30px;
-    width: 30px;
-    height: 30px;
-    opacity: 1;
-  }
-
-  .pl-chip {
-    gap: 6px;
-    height: 32px;
-    padding: 0 6px;
-  }
-
-  .pl-root .pl-chip-title {
-    font-size: 12.5px;
-  }
-
-  .pl-root .pl-chip-more {
-    flex-basis: 28px;
-    width: 28px;
+  .pl-root .pl-tab {
     height: 28px;
-    opacity: 1;
-  }
-
-  .pl-root .pl-cal-agenda-list .pl-chip-more {
-    flex-basis: 32px;
-    width: 32px;
-    height: 32px;
-  }
-
-  .pl-chip-more svg {
-    width: 14px;
-    height: 14px;
-  }
-
-  .pl-cal-agenda-list .pl-agenda-chip {
-    min-height: 38px;
-    padding: 7px 8px;
-  }
-
-  .pl-project-head {
-    gap: 8px;
-    padding-bottom: 8px;
-  }
-
-  .pl-project-name {
-    font-size: 14px;
-  }
-
-  .pl-project-summary {
     font-size: 11.5px;
   }
 
-  .pl-root .pl-project-open {
-    flex-basis: 34px;
-    width: 34px;
-    height: 34px;
+  .pl-root .pl-switch {
+    height: 30px;
   }
 
-  .pl-root .pl-project-toggle {
+  .pl-switch-track {
+    flex-basis: 28px;
+    width: 28px;
+    height: 16px;
+  }
+
+  .pl-switch-thumb {
+    width: 12px;
+    height: 12px;
+  }
+
+  .pl-switch[aria-checked='true'] .pl-switch-thumb {
+    transform: translateX(11px);
+  }
+
+  .pl-root .pl-icon-btn {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .pl-icon-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .pl-root .pl-ghost-btn {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .pl-root .pl-nav-btn {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .pl-root .pl-date-chip {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .pl-root .pl-date-chip.is-compact {
+    height: 26px;
+    padding: 0 7px;
+  }
+
+  .pl-root .pl-schedule-btn {
     flex-basis: 28px;
     width: 28px;
     height: 28px;
-    margin-left: -4px;
   }
 
-  .pl-root .pl-section-toggle {
-    flex-basis: 26px;
-    width: 26px;
-    height: 26px;
-    margin-left: -5px;
-  }
-
-  .pl-section-label {
-    font-size: 12.5px;
-  }
-
-  .pl-section-count {
-    font-size: 11px;
-  }
-
-  .pl-req {
-    padding: 10px;
-  }
-
-  .pl-root .pl-req-title {
-    font-size: 14px;
-  }
-
-  .pl-req-meta {
-    gap: 4px 8px;
-    font-size: 11px;
-  }
-
-  .pl-root .pl-req-actions .pl-icon-btn {
-    flex-basis: 34px;
-    width: 34px;
-    height: 34px;
-  }
-
-  .pl-root .pl-req-actions .pl-date-chip {
-    height: 32px;
-  }
-
-  .pl-child {
-    gap: 8px;
-    min-height: 36px;
-    padding: 5px 4px;
-  }
-
-  .pl-root .pl-child-toggle {
-    flex-basis: 26px;
-    width: 26px;
-    height: 26px;
-    margin-top: -3px;
-    margin-left: -5px;
-  }
-
-  .pl-child-toggle-spacer {
-    flex-basis: 21px;
-    width: 21px;
-  }
-
-  .pl-root .pl-child-title {
-    font-size: 13px;
-  }
-
-  .pl-child-date {
-    font-size: 11px;
-  }
-
-  .pl-board-col-head {
-    padding: 9px 10px;
-  }
-
-  .pl-board-col-title {
-    font-size: 13px;
-  }
-
-  .pl-board-col-sub {
-    font-size: 10.5px;
-  }
-
-  .pl-card {
-    gap: 6px;
-    padding: 10px;
-  }
-
-  .pl-root .pl-card-title {
-    font-size: 13px;
-  }
-
-  .pl-card-meta {
-    font-size: 11px;
-  }
-
-  .pl-root .pl-card-more {
-    flex-basis: 32px;
-    width: 32px;
-    height: 32px;
-  }
-
-  .pl-root .pl-card-more svg {
+  .pl-schedule-btn svg {
     width: 15px;
     height: 15px;
   }
 
-  .pl-root .pl-board-jump-btn {
-    height: 34px;
-    font-size: 12.5px;
+  .pl-backlog-head {
+    min-height: 36px;
+    padding: 6px 8px;
   }
 
-  .pl-cal-weekdays {
-    height: 28px;
-    font-size: 11px;
-  }
-
-  .pl-cal-day {
-    min-height: 46px;
-  }
-
-  .pl-cal-day-number {
-    width: 22px;
-    height: 22px;
-    font-size: 11.5px;
-  }
-
-  .pl-cal-agenda-date {
-    font-size: 13px;
-  }
-
-  .pl-cal-agenda-count {
-    font-size: 11px;
-  }
-
-  .pl-cal-agenda-empty {
-    font-size: 12px;
-  }
-
-  .pl-tl-day-head {
-    height: 34px;
+  .pl-backlog-hint {
     font-size: 10px;
   }
 
-  .pl-tl-dom {
-    font-size: 10.5px;
+  .pl-root .pl-backlog-collapse {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
   }
 
-  .pl-timeline-table {
-    --pl-tl-row-h: 40px;
+  .pl-row {
+    gap: 6px;
+    min-height: 36px;
+    padding: 3px 4px 3px 5px;
   }
 
-  .pl-tl-group-row {
-    height: 30px;
+  .pl-root .pl-row-title {
+    font-size: 12px;
   }
 
-  .pl-tl-group-name {
+  .pl-root .pl-row-schedule {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+    opacity: 1;
+  }
+
+  .pl-root .pl-row-more {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+    opacity: 1;
+  }
+
+  .pl-root .pl-child-more {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
+    margin-top: -2px;
+    opacity: 1;
+  }
+
+  .pl-root .pl-tl-more {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
+    opacity: 1;
+  }
+
+  .pl-chip {
+    gap: 4px;
+    height: 24px;
+    padding: 0 4px;
+    border-radius: 4px;
+  }
+
+  .pl-root .pl-chip-title {
     font-size: 11px;
   }
 
-  .pl-root .pl-tl-task-title {
+  .pl-root .pl-chip-more {
+    flex-basis: 22px;
+    width: 22px;
+    height: 22px;
+    opacity: 1;
+  }
+
+  .pl-root .pl-cal-agenda-list .pl-chip-more {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
+  }
+
+  .pl-chip-more svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .pl-cal-agenda-list .pl-agenda-chip {
+    min-height: 32px;
+    padding: 5px 6px;
+  }
+
+  .pl-project-head {
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+
+  .pl-project-name {
     font-size: 12.5px;
   }
 
-  .pl-root .pl-tl-bar {
+  .pl-project-summary {
+    font-size: 10.5px;
+  }
+
+  .pl-root .pl-project-open {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+  }
+
+  .pl-root .pl-project-toggle {
+    flex-basis: 24px;
+    width: 24px;
+    height: 24px;
+    margin-left: -3px;
+  }
+
+  .pl-root .pl-section-toggle {
+    flex-basis: 24px;
+    width: 24px;
+    height: 24px;
+    margin-left: -4px;
+  }
+
+  .pl-section-label {
+    font-size: 11.5px;
+  }
+
+  .pl-section-count {
+    font-size: 10px;
+  }
+
+  .pl-req {
+    padding: 8px;
+  }
+
+  .pl-root .pl-req-title {
+    font-size: 12.5px;
+  }
+
+  .pl-req-meta {
+    gap: 3px 6px;
+    font-size: 10.5px;
+  }
+
+  .pl-root .pl-req-actions .pl-icon-btn {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+  }
+
+  .pl-root .pl-req-actions .pl-date-chip {
+    height: 28px;
+  }
+
+  .pl-child {
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 3px;
+  }
+
+  .pl-root .pl-child-toggle {
+    flex-basis: 24px;
+    width: 24px;
+    height: 24px;
+    margin-top: -2px;
+    margin-left: -4px;
+  }
+
+  .pl-child-toggle-spacer {
+    flex-basis: 18px;
+    width: 18px;
+  }
+
+  .pl-root .pl-child-title {
+    font-size: 12px;
+  }
+
+  .pl-child-date {
+    font-size: 10.5px;
+  }
+
+  .pl-board-col-head {
+    padding: 7px 8px;
+  }
+
+  .pl-board-col-title {
+    font-size: 12px;
+  }
+
+  .pl-board-col-sub {
+    font-size: 10px;
+  }
+
+  .pl-card {
+    gap: 5px;
+    padding: 8px;
+  }
+
+  .pl-root .pl-card-title {
+    font-size: 12px;
+  }
+
+  .pl-card-meta {
+    font-size: 10px;
+  }
+
+  .pl-root .pl-card-more {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
+  }
+
+  .pl-root .pl-card-more svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .pl-root .pl-board-jump-btn {
+    height: 28px;
+    font-size: 11.5px;
+  }
+
+  .pl-cal-weekdays {
     height: 24px;
     font-size: 10.5px;
+  }
+
+  .pl-cal-day {
+    min-height: 40px;
+  }
+
+  .pl-cal-day-number {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+
+  .pl-cal-agenda-date {
+    font-size: 12px;
+  }
+
+  .pl-cal-agenda-count {
+    font-size: 10px;
+  }
+
+  .pl-cal-agenda-empty {
+    font-size: 11.5px;
+  }
+
+  .pl-tl-day-head {
+    height: 28px;
+    font-size: 9.5px;
+  }
+
+  .pl-tl-dom {
+    font-size: 9.5px;
+  }
+
+  .pl-timeline-table {
+    --pl-tl-row-h: 36px;
+  }
+
+  .pl-tl-group-row {
+    height: 26px;
+  }
+
+  .pl-tl-group-name {
+    font-size: 10.5px;
+  }
+
+  .pl-root .pl-tl-task-title {
+    font-size: 11.5px;
+  }
+
+  .pl-root .pl-tl-bar {
+    height: 20px;
+    font-size: 10px;
   }
 
   .pl-root .pl-tl-bar.pl-tl-marker {
     width: 20px;
-    height: 24px;
+    height: 20px;
   }
 
   .pl-row,
@@ -9475,4 +9476,377 @@ body.is-mobile .pl-calendar-layout {
 
 .is-tablet .pl-root button.pl-month-chip {
   padding: 5px 2px 4px;
+}
+
+/* Touch devices: flat, compact surfaces at every width.
+   Phones and unfolded foldables get the desktop's information density
+   without boxed cards, heavy borders or inflated controls. */
+
+@media (hover: none), (pointer: coarse) {
+  .pl-root .pl-tabs {
+    gap: 1px;
+    padding: 2px;
+    border-radius: 8px;
+  }
+
+  .pl-root .pl-tab {
+    height: 28px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 11.5px;
+  }
+
+  .pl-root .pl-filter-btn {
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 12px;
+  }
+
+  .pl-root .pl-switch {
+    height: 30px;
+    padding: 0 7px;
+    border-radius: 6px;
+    font-size: 11.5px;
+  }
+
+  .pl-root .pl-icon-btn.pl-refresh-btn,
+  .pl-root .pl-icon-btn.pl-capture-btn,
+  .pl-root .pl-icon-btn.pl-dayplan-btn {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+  }
+
+  .pl-list-view {
+    padding: 8px 10px var(--pl-mobile-bottom);
+  }
+
+  .pl-root .pl-project-head {
+    gap: 6px;
+    padding: 1px 2px 6px;
+  }
+
+  .pl-root .pl-project-name {
+    font-size: 12.5px;
+  }
+
+  .pl-root .pl-project-open {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+    margin-right: 0;
+  }
+
+  .pl-root .pl-section-head {
+    gap: 3px;
+    padding: 2px 2px 4px 0;
+  }
+
+  .pl-root .pl-section-label {
+    font-size: 11.5px;
+  }
+
+  .pl-root .pl-section-count {
+    font-size: 10px;
+  }
+
+  .pl-root .pl-req {
+    padding: 8px 2px;
+    border-bottom: 1px solid var(--pl-border-soft);
+  }
+
+  .pl-root .pl-req-title {
+    font-size: 12.5px;
+    font-weight: 550;
+    line-height: 1.4;
+  }
+
+  .pl-root .pl-req-meta {
+    gap: 2px 6px;
+    margin-top: 2px;
+    font-size: 10.5px;
+  }
+
+  .pl-root .pl-req-actions .pl-icon-btn {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+  }
+
+  .pl-root .pl-req-actions .pl-date-chip {
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 5px;
+    font-size: 11px;
+  }
+
+  .pl-root .pl-icon-btn.pl-req-more {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+    margin: -2px -2px 0 0;
+  }
+
+  .pl-root .pl-req-main {
+    column-gap: 8px;
+    row-gap: 3px;
+  }
+
+  .pl-root .pl-tree-children {
+    margin-left: 8px;
+    padding-left: 8px;
+  }
+
+  .pl-root .pl-child {
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 2px;
+  }
+
+  .pl-root .pl-child-title {
+    font-size: 12px;
+  }
+
+  .pl-root .pl-board-jump-btn {
+    height: 28px;
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
+  .pl-root .pl-board-jump-count {
+    padding: 1px 5px;
+    font-size: 9.5px;
+  }
+
+  .pl-root .pl-board-col-head {
+    gap: 6px;
+    padding: 7px 2px 6px;
+  }
+
+  .pl-root .pl-board-col-title {
+    font-size: 12px;
+  }
+
+  .pl-root .pl-board-col-count {
+    min-width: 17px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+  }
+
+  .pl-root .pl-board-col-sub {
+    font-size: 10px;
+  }
+
+  .pl-root .pl-card {
+    column-gap: 8px;
+    row-gap: 3px;
+    padding: 8px 2px;
+  }
+
+  .pl-root .pl-card-top {
+    gap: 8px;
+  }
+
+  .pl-root .pl-card-title {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .pl-root .pl-card-meta {
+    font-size: 10px;
+  }
+
+  .pl-root .pl-card-more {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
+    margin: -2px -2px 0 0;
+  }
+
+  .pl-root .pl-card .pl-date-chip.is-compact {
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 5px;
+    font-size: 11px;
+  }
+
+  .pl-root .pl-board-empty {
+    padding: 8px 2px 12px;
+    font-size: 11px;
+  }
+
+  .pl-root .pl-calendar-layout {
+    padding: 8px 10px var(--pl-mobile-bottom);
+  }
+
+  .pl-root .pl-timeline-view {
+    padding: 8px 10px var(--pl-mobile-bottom);
+  }
+
+  .pl-root .pl-period-view {
+    gap: 10px;
+    padding: 8px 12px max(16px, calc(var(--navbar-height, 0px) + var(--navbar-bottom-offset, 0px) + 12px));
+  }
+
+  .pl-root .pl-period-title {
+    font-size: 12.5px;
+  }
+
+  .pl-root .pl-summary-card {
+    padding: 7px 9px;
+    border-radius: 8px;
+  }
+
+  .pl-root .pl-summary-value {
+    font-size: 17px;
+  }
+
+  .pl-root .pl-summary-label {
+    font-size: 10.5px;
+  }
+
+  .pl-root .pl-q-card {
+    min-height: 0;
+    padding: 8px;
+    border-radius: 8px;
+  }
+
+  .pl-root .pl-q-item {
+    padding: 6px 8px;
+  }
+
+  .pl-root .pl-q-item-title,
+  .pl-root .pl-period-row-title,
+  .pl-root .pl-year-task-title {
+    font-size: 12px;
+  }
+
+  .pl-root .pl-period-row {
+    min-height: 32px;
+  }
+
+  .pl-root .pl-period-scope-btn {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .pl-root .pl-review {
+    padding: 9px;
+    border-radius: 8px;
+  }
+
+  .pl-root .pl-tab.is-active,
+  .pl-root .pl-period-scope-btn.is-active {
+    box-shadow: none;
+  }
+
+  .pl-root .pl-backlog {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .pl-root .pl-backlog-head {
+    border-bottom: 1px solid var(--pl-border-soft);
+  }
+
+  .pl-root .pl-backlog-group-head {
+    background: var(--background-primary);
+  }
+
+  .pl-root .pl-req-list {
+    overflow: visible;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .pl-root .pl-req {
+    padding: 8px 2px;
+    border-bottom: 1px solid var(--pl-border-soft);
+  }
+
+  .pl-root .pl-req:last-child {
+    border-bottom: none;
+  }
+
+  .pl-root .pl-board-col {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .pl-root .pl-board-col-head {
+    border-bottom: 1px solid var(--pl-border-soft);
+    background: transparent;
+  }
+
+  .pl-root .pl-board-cards {
+    gap: 0;
+    padding: 0;
+  }
+
+  .pl-root .pl-card {
+    padding: 8px 2px;
+    border: none;
+    border-bottom: 1px solid var(--pl-border-soft);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .pl-root .pl-card:last-child {
+    border-bottom: none;
+  }
+
+  .pl-root .pl-card:hover {
+    border-color: transparent;
+    border-bottom-color: var(--pl-border-soft);
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .pl-root .pl-chip {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--pl-accent) 13%, var(--background-primary));
+    box-shadow: inset 2px 0 0 color-mix(in srgb, var(--pl-accent) 58%, transparent);
+  }
+
+  .pl-root .pl-chip:hover {
+    background: color-mix(in srgb, var(--pl-accent) 18%, var(--background-primary));
+  }
+
+  .pl-root .pl-tl-bar {
+    border-color: transparent;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--pl-accent) 20%, var(--background-primary));
+    box-shadow: inset 2px 0 0 color-mix(in srgb, var(--pl-accent) 62%, transparent);
+  }
+
+  .pl-root .pl-cal-scroll,
+  .pl-root .pl-tl-main,
+  .pl-root .pl-calendar-main .pl-cal-agenda {
+    border-radius: 8px;
+  }
+
+  .pl-root .pl-row-schedule,
+  .pl-root .pl-row-more,
+  .pl-root .pl-chip-more,
+  .pl-root .pl-card-more,
+  .pl-root .pl-tl-more {
+    position: relative;
+  }
+
+  .pl-root .pl-row-schedule::before,
+  .pl-root .pl-row-more::before,
+  .pl-root .pl-chip-more::before,
+  .pl-root .pl-tl-more::before {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
+  }
 }
