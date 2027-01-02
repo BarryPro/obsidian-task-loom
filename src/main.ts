@@ -976,6 +976,7 @@ export default class TaskLoomPlugin extends Plugin {
     next.touchDrag = normalizeTouchDragSetting(next.touchDrag);
     next.dailyNotesFolder = next.dailyNotesFolder.trim();
     next.dailyNotesRange = normalizeDailyNotesRange(next.dailyNotesRange);
+    next.calendarHideCompleted = next.calendarHideCompleted === true;
     const dayPlanActive = normalizeDayPlanActiveRange(
       next.dayPlanActiveStart,
       next.dayPlanActiveEnd,
@@ -1035,6 +1036,7 @@ export default class TaskLoomPlugin extends Plugin {
       dailyNotesRange: normalizeDailyNotesRange(saved?.dailyNotesRange),
       dailyNotesThino: saved?.dailyNotesThino !== false,
       dailyNotesLogseq: saved?.dailyNotesLogseq !== false,
+      calendarHideCompleted: saved?.calendarHideCompleted === true,
       dayPlanActiveStart: dayPlanActive.start,
       dayPlanActiveEnd: dayPlanActive.end,
       dayPlanDefaultMinutes: normalizeDayPlanDefaultMinutes(saved?.dayPlanDefaultMinutes),

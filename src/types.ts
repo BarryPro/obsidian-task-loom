@@ -24,6 +24,8 @@ export type OpenFileMode = 'drawer' | 'tab';
 
 export type DailyNotesRange = 'recent-7' | 'recent-14' | 'recent-30' | 'recent-90' | 'all';
 
+export type CalendarMode = 'month' | 'half' | 'week7' | 'week5' | 'three' | 'day';
+
 export type TaskSource = 'project' | 'daily';
 
 export type DailyTaskKind = 'todo' | 'thino' | 'note';
@@ -48,6 +50,7 @@ export interface TaskLoomSettings {
   dailyNotesRange: DailyNotesRange;
   dailyNotesThino: boolean;
   dailyNotesLogseq: boolean;
+  calendarHideCompleted: boolean;
   dayPlanActiveStart: string;
   dayPlanActiveEnd: string;
   dayPlanDefaultMinutes: number;
@@ -74,6 +77,7 @@ export const DEFAULT_SETTINGS: TaskLoomSettings = {
   dailyNotesRange: 'recent-30',
   dailyNotesThino: true,
   dailyNotesLogseq: true,
+  calendarHideCompleted: false,
   dayPlanActiveStart: '08:00',
   dayPlanActiveEnd: '24:00',
   dayPlanDefaultMinutes: 30,
@@ -132,6 +136,8 @@ export interface GalleryState {
   showBacklog?: boolean;
   calendarMonth: string | null;
   selectedDate?: string | null;
+  calendarMode?: CalendarMode;
+  calendarAnchor?: string | null;
   timelineOffsetWeeks: number;
   quarterAnchor?: string | null;
   yearAnchor?: string | null;

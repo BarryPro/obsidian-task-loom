@@ -1,4 +1,4 @@
-import { addDays, diffDays } from './dates.ts';
+import { addDays } from './dates.ts';
 import type { TaskNode } from './types.ts';
 
 export interface CalendarRangeSegment {
@@ -47,12 +47,22 @@ export function calendarCellIndexAtPoint(
   rect: { left: number; top: number; width: number; height: number },
   weeks = 6,
 ): number {
-  if (rect.width <= 0 || rect.height <= 0 || weeks <= 0) return -1;
+  return calendarCellIndexAtGridPoint(clientX, clientY, rect, 7, weeks);
+}
+
+export function calendarCellIndexAtGridPoint(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+  columns: number,
+  rows: number,
+): number {
+  if (rect.width <= 0 || rect.height <= 0 || columns <= 0 || rows <= 0) return -1;
   const xRatio = (clientX - rect.left) / rect.width;
   const yRatio = (clientY - rect.top) / rect.height;
-  const column = Math.min(6, Math.max(0, Math.floor(xRatio * 7)));
-  const week = Math.min(weeks - 1, Math.max(0, Math.floor(yRatio * weeks)));
-  return week * 7 + column;
+  const column = Math.min(columns - 1, Math.max(0, Math.floor(xRatio * columns)));
+  const row = Math.min(rows - 1, Math.max(0, Math.floor(yRatio * rows)));
+  return row * columns + column;
 }
 
 export function isMultiDayRangeTask(
@@ -90,12 +100,32 @@ export function buildCalendarRangeLayout(
   gridStartIso: string,
   weeks = 6,
 ): CalendarRangeLayout {
-  const segments: CalendarRangeSegment[] = [];
-  const lanesByWeek = new Array<number>(weeks).fill(0);
-
+  const rows: string[][] = [];
   for (let week = 0; week < weeks; week += 1) {
-    const weekStart = addDays(gridStartIso, week * 7);
-    const weekEnd = addDays(weekStart, 6);
+    const row: string[] = [];
+    for (let day = 0; day < 7; day += 1) {
+      row.push(addDays(gridStartIso, week * 7 + day));
+    }
+    rows.push(row);
+  }
+  return buildCalendarRangeLayoutForRows(tasks, rows);
+}
+
+/**
+ * Lays out multi-day range bars on arbitrary rows of dates. Each row must be a
+ * chronologically ordered list of dates (typically a week, or a Mon–Fri
+ * workweek). Rows do not need to be contiguous with each other.
+ */
+export function buildCalendarRangeLayoutForRows(
+  tasks: TaskNode[],
+  rows: string[][],
+): CalendarRangeLayout {
+  const segments: CalendarRangeSegment[] = [];
+  const lanesByWeek = new Array<number>(rows.length).fill(0);
+
+  for (let week = 0; week < rows.length; week += 1) {
+    const row = rows[week] ?? [];
+    if (row.length === 0) continue;
     const weekSegments: {
       task: TaskNode;
       colStart: number;
@@ -106,13 +136,23 @@ export function buildCalendarRangeLayout(
 
     for (const task of tasks) {
       if (!isMultiDayRangeTask(task) || !task.start || !task.due) continue;
-      if (task.due < weekStart || task.start > weekEnd) continue;
-      const segStart = task.start > weekStart ? task.start : weekStart;
-      const segEnd = task.due < weekEnd ? task.due : weekEnd;
+      let colStart = -1;
+      let colEnd = -1;
+      for (let column = 0; column < row.length; column += 1) {
+        const iso = row[column];
+        if (!iso) continue;
+        if (iso >= task.start && iso <= task.due) {
+          if (colStart < 0) colStart = column;
+          colEnd = column;
+        }
+      }
+      if (colStart < 0 || colEnd < colStart) continue;
+      const segStart = row[colStart] ?? task.start;
+      const segEnd = row[colEnd] ?? task.due;
       weekSegments.push({
         task,
-        colStart: diffDays(weekStart, segStart),
-        colEnd: diffDays(weekStart, segEnd),
+        colStart,
+        colEnd,
         continuesBefore: task.start < segStart,
         continuesAfter: task.due > segEnd,
       });

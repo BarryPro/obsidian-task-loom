@@ -13,6 +13,7 @@ import { quadrantTitle } from '../quadrant.ts';
 import type { QuadrantId } from '../quadrant.ts';
 import type {
   BoardBucket,
+  CalendarMode,
   ProjectInfo,
   TaskNode,
   ThisWeekMode,
@@ -68,6 +69,9 @@ export interface ViewRenderContext {
   boardLabels: Partial<Record<BoardBucket, string>>;
   collapsedIds: Set<string>;
   calendarMonth: string;
+  calendarMode: CalendarMode;
+  calendarAnchor: string;
+  calendarHideCompleted: boolean;
   selectedDate: string;
   calendarScrollTop: number;
   timelineOffsetWeeks: number;
@@ -85,7 +89,9 @@ export interface ViewRenderContext {
   toggleCollapsed(id: string): void;
   toggleQuadrantExpanded(quadrant: QuadrantId): void;
   toggleBacklog(): void;
-  setCalendarMonth(monthIso: string): void;
+  setCalendarMode(mode: CalendarMode): void;
+  shiftCalendar(delta: number): void;
+  goCalendarToday(): void;
   selectDate(iso: string): void;
   registerCalendarDayClick(iso: string): boolean;
   setCalendarScrollTop(top: number): void;

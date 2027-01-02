@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.24.0 — 2027-01-03
+
+- **Calendar view modes**: the calendar toolbar now switches between **Month / Half month / Week · 7 days / Week · 5 days / 3 days / 1 day**. Month and half-month keep the date grid (half-month splits 1–15 and 16–end into a three-week grid); week, multi-day and day views use day columns showing weekday + date, task counts and a `+` button. Multi-day tasks appear on every covered day with a `1/3`-style badge, and daily/Thino tasks captured that day appear under a “日报 / Thino” subheading. Navigation arrows, the range title and the scheduled/done summary follow the active view.
+- **Completed tasks visible by default in calendar**: month, half-month, week, multi-day and day views keep showing completed tasks so you can review what got done over a month. A new **Settings → Task Loom → Calendar → Hide completed tasks in calendar** option (default off) hides them; the calendar toolbar’s “Show completed” switch reflects and toggles the same option.
+- **Day-column interactions**: click a day header or column to select, double-click or click `+` to create inline, drag across day columns to create a multi-day range, drag tasks onto a column to reschedule, and right-click any task for the context menu. On phone and foldable widths the columns stack vertically and auto-scroll to the selected/today section; long task titles wrap up to two lines.
+- Added pure helpers in `calendar-mode.ts` (`buildCalendarWindow`, `shiftCalendarAnchor`, titles/nav labels, range overlap and day position) plus generic grid/range-layout helpers, covered by new unit tests (110 total).
+
 ## 1.23.1 — 2027-01-02
 
 - Allow single-day timeline labels more room (up to 240px) before truncating, so longer task names are readable directly on the timeline; labels still flip left near the right edge and truncate to 150px on narrow phone panes.

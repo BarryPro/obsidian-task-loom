@@ -307,7 +307,9 @@ function resolveDropTarget(doc: Document, x: number, y: number): DropTarget | nu
     return { kind: 'quadrant', quadrant, element: quadrantCard };
   }
 
-  const calendarDay = hit.closest<HTMLElement>('.pl-cal-day[data-date]');
+  const calendarDay = hit.closest<HTMLElement>(
+    '.pl-cal-day[data-date], .pl-cal-col[data-date]',
+  );
   if (calendarDay) {
     const iso = calendarDay.dataset.date;
     if (iso && isValidIsoDate(iso)) return { kind: 'date', iso, element: calendarDay };

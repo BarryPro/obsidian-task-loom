@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildCalendarRangeLayout,
+  buildCalendarRangeLayoutForRows,
+  calendarCellIndexAtGridPoint,
   calendarCellIndexAtPoint,
   isMultiDayRangeTask,
   resizeRangeByEdge,
@@ -112,4 +114,44 @@ test('maps pointer coordinates to clamped 7-column calendar cells', () => {
   assert.equal(calendarCellIndexAtPoint(40, 10, rect), 0);
   assert.equal(calendarCellIndexAtPoint(900, 900, rect), 41);
   assert.equal(calendarCellIndexAtPoint(100, 50, { ...rect, width: 0 }), -1);
+});
+
+test('maps pointer coordinates for arbitrary grid shapes', () => {
+  const rect = { left: 0, top: 0, width: 300, height: 100 };
+  assert.equal(calendarCellIndexAtGridPoint(10, 10, rect, 3, 1), 0);
+  assert.equal(calendarCellIndexAtGridPoint(150, 10, rect, 3, 1), 1);
+  assert.equal(calendarCellIndexAtGridPoint(290, 90, rect, 3, 1), 2);
+  assert.equal(calendarCellIndexAtGridPoint(10, 90, rect, 1, 1), 0);
+  assert.equal(calendarCellIndexAtGridPoint(10, 10, rect, 0, 1), -1);
+});
+
+test('lays out range bars on a Mon–Fri workweek row', () => {
+  const row = [
+    '2026-12-28',
+    '2026-12-29',
+    '2026-12-30',
+    '2026-12-31',
+    '2027-01-01',
+  ];
+  const fromWeekend = makeTask({ id: 'a', start: '2026-12-25', due: '2026-12-28', line: 1 });
+  const intoWeekend = makeTask({ id: 'b', start: '2027-01-01', due: '2027-01-04', line: 2 });
+  const weekendOnly = makeTask({ id: 'c', start: '2027-01-02', due: '2027-01-03', line: 3 });
+  const mid = makeTask({ id: 'd', start: '2026-12-30', due: '2027-01-02', line: 4 });
+  const layout = buildCalendarRangeLayoutForRows([fromWeekend, intoWeekend, weekendOnly, mid], [row]);
+
+  assert.equal(layout.segments.length, 3);
+  const a = layout.segments.find((segment) => segment.task.id === 'a');
+  assert.equal(a?.colStart, 0);
+  assert.equal(a?.colEnd, 0);
+  assert.equal(a?.continuesBefore, true);
+  assert.equal(a?.continuesAfter, false);
+  const b = layout.segments.find((segment) => segment.task.id === 'b');
+  assert.equal(b?.colStart, 4);
+  assert.equal(b?.colEnd, 4);
+  assert.equal(b?.continuesAfter, true);
+  const d = layout.segments.find((segment) => segment.task.id === 'd');
+  assert.equal(d?.colStart, 2);
+  assert.equal(d?.colEnd, 4);
+  assert.equal(d?.continuesAfter, true);
+  assert.equal(layout.segments.some((segment) => segment.task.id === 'c'), false);
 });

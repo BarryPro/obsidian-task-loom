@@ -8,6 +8,12 @@ import {
   monthStart,
   todayIso,
 } from './dates.ts';
+import {
+  buildCalendarWindow,
+  clampDateToCalendarWindow,
+  normalizeCalendarMode,
+  shiftCalendarAnchor,
+} from './calendar-mode.ts';
 import { CalendarCreateModal } from './calendar-create-modal.ts';
 import { resolveDailyNotesConfig } from './daily-config.ts';
 import { isChinese, t } from './i18n.ts';
@@ -25,7 +31,14 @@ import {
 } from './quadrant.ts';
 import type { QuadrantId } from './quadrant.ts';
 import { projectDisplayName } from './types.ts';
-import type { BoardBucket, GalleryState, ProjectInfo, TaskNode, ViewMode } from './types.ts';
+import type {
+  BoardBucket,
+  CalendarMode,
+  GalleryState,
+  ProjectInfo,
+  TaskNode,
+  ViewMode,
+} from './types.ts';
 import { renderBoardView } from './views/board-view.ts';
 import { renderCalendarView } from './views/calendar-view.ts';
 import {
@@ -64,6 +77,8 @@ export class TaskLoomView extends ItemView {
   private expandedQuadrants = new Set<QuadrantId>();
   private lastQuadrantMaxItems: number | null = null;
   private calendarMonth = monthStart(todayIso());
+  private calendarMode: CalendarMode = 'month';
+  private calendarAnchor = todayIso();
   private selectedDate = todayIso();
   private calendarScrollTop = 0;
   private inlineDraft: InlineCreateDraft | null = null;
@@ -147,6 +162,8 @@ export class TaskLoomView extends ItemView {
       showCompleted: this.showCompleted,
       showBacklog: this.showBacklog,
       calendarMonth: this.calendarMonth,
+      calendarMode: this.calendarMode,
+      calendarAnchor: this.calendarAnchor,
       selectedDate: this.selectedDate,
       timelineOffsetWeeks: this.timelineOffsetWeeks,
       quarterAnchor: this.quarterAnchor,
@@ -176,13 +193,30 @@ export class TaskLoomView extends ItemView {
           saved.collapsedIds.filter((id): id is string => typeof id === 'string'),
         );
       }
-      if (typeof saved.calendarMonth === 'string' && saved.calendarMonth.length >= 10) {
-        this.calendarMonth = monthStart(saved.calendarMonth);
+      this.calendarMode = normalizeCalendarMode(saved.calendarMode);
+      const savedMonth = typeof saved.calendarMonth === 'string' && saved.calendarMonth.length >= 10
+        ? monthStart(saved.calendarMonth)
+        : null;
+      if (savedMonth) {
+        this.calendarMonth = savedMonth;
         this.checkRestoredCalendar = true;
       }
       if (typeof saved.selectedDate === 'string' && isValidIsoDate(saved.selectedDate)) {
         this.selectedDate = saved.selectedDate;
       }
+      if (typeof saved.calendarAnchor === 'string' && isValidIsoDate(saved.calendarAnchor)) {
+        this.calendarAnchor = saved.calendarAnchor;
+      } else if (
+        savedMonth
+        && typeof saved.selectedDate === 'string'
+        && isValidIsoDate(saved.selectedDate)
+        && saved.selectedDate.slice(0, 7) === savedMonth.slice(0, 7)
+      ) {
+        this.calendarAnchor = saved.selectedDate;
+      } else if (savedMonth) {
+        this.calendarAnchor = savedMonth;
+      }
+      this.calendarMonth = monthStart(this.calendarAnchor);
       if (typeof saved.timelineOffsetWeeks === 'number' && Number.isFinite(saved.timelineOffsetWeeks)) {
         this.timelineOffsetWeeks = Math.trunc(saved.timelineOffsetWeeks);
       }
@@ -445,13 +479,22 @@ export class TaskLoomView extends ItemView {
   }
 
   private renderCompletedToggle(parent: HTMLElement): void {
+    const calendarMode = this.viewMode === 'calendar';
+    const checked = calendarMode
+      ? !this.plugin.settings.calendarHideCompleted
+      : this.showCompleted;
     const button = parent.createEl('button', {
       cls: 'pl-switch',
       attr: {
         type: 'button',
         role: 'switch',
-        'aria-checked': String(this.showCompleted),
-        title: t('在视图中显示已完成需求', 'Show completed requirements in views'),
+        'aria-checked': String(checked),
+        title: calendarMode
+          ? t(
+            '在日历中显示已完成需求（与「日历中隐藏已完成任务」设置同步）',
+            'Show completed tasks in the calendar (mirrors the “Hide completed tasks in calendar” setting)',
+          )
+          : t('在视图中显示已完成需求', 'Show completed requirements in views'),
         'aria-label': t('显示已完成', 'Show completed'),
       },
     });
@@ -466,6 +509,12 @@ export class TaskLoomView extends ItemView {
       text: t('已完成', 'Done'),
     });
     button.addEventListener('click', () => {
+      if (calendarMode) {
+        void this.plugin.updateSettings({
+          calendarHideCompleted: !this.plugin.settings.calendarHideCompleted,
+        });
+        return;
+      }
       this.showCompleted = !this.showCompleted;
       this.persist();
       this.render();
@@ -531,8 +580,10 @@ export class TaskLoomView extends ItemView {
         if (!isValidIsoDate(iso)) return;
         const month = monthStart(iso);
         const today = todayIso();
+        this.calendarMode = 'month';
         this.calendarMonth = month;
         this.selectedDate = today.slice(0, 7) === month.slice(0, 7) ? today : month;
+        this.calendarAnchor = this.selectedDate;
         this.calendarScrollTop = 0;
         this.viewMode = 'calendar';
         this.inlineDraft = null;
@@ -559,6 +610,9 @@ export class TaskLoomView extends ItemView {
       boardLabels: this.plugin.settings.boardLabels,
       collapsedIds: this.collapsedIds,
       calendarMonth: this.calendarMonth,
+      calendarMode: this.calendarMode,
+      calendarAnchor: this.calendarAnchor,
+      calendarHideCompleted: this.plugin.settings.calendarHideCompleted,
       selectedDate: this.selectedDate,
       calendarScrollTop: this.calendarScrollTop,
       timelineOffsetWeeks: this.timelineOffsetWeeks,
@@ -572,8 +626,14 @@ export class TaskLoomView extends ItemView {
         if (!isValidIsoDate(start) || !isValidIsoDate(end)) return;
         const rangeStart = start <= end ? start : end;
         const rangeEnd = start <= end ? end : start;
+        const window = buildCalendarWindow(this.calendarMode, this.calendarAnchor, todayIso());
+        const inWindow = rangeStart >= window.start && rangeEnd <= window.end;
+        if (!inWindow) {
+          this.calendarAnchor = rangeStart;
+          this.calendarMonth = monthStart(rangeStart);
+          this.calendarScrollTop = 0;
+        }
         this.selectedDate = rangeStart;
-        this.calendarMonth = monthStart(rangeStart);
         this.inlineDraft = { start: rangeStart, end: rangeEnd, title: '' };
         this.render();
       },
@@ -609,21 +669,56 @@ export class TaskLoomView extends ItemView {
         this.persist();
         this.render();
       },
-      setCalendarMonth: (monthIso) => {
-        const nextMonth = monthStart(monthIso);
+      setCalendarMode: (mode) => {
+        const nextMode = normalizeCalendarMode(mode);
+        if (nextMode === this.calendarMode) return;
         const today = todayIso();
-        this.calendarMonth = nextMonth;
-        this.inlineDraft = null;
+        const anchor = isValidIsoDate(this.selectedDate) ? this.selectedDate : today;
+        const window = buildCalendarWindow(nextMode, anchor, today);
+        this.calendarMode = nextMode;
+        this.calendarAnchor = anchor;
+        this.calendarMonth = monthStart(anchor);
+        this.selectedDate = clampDateToCalendarWindow(window, anchor);
         this.calendarScrollTop = 0;
-        this.selectedDate = today.startsWith(nextMonth.slice(0, 7)) ? today : nextMonth;
+        this.inlineDraft = null;
+        this.persist();
+        this.render();
+      },
+      shiftCalendar: (delta) => {
+        if (!Number.isFinite(delta) || delta === 0) return;
+        const today = todayIso();
+        const direction = delta > 0 ? 1 : -1;
+        let anchor = this.calendarAnchor;
+        for (let index = 0; index < Math.abs(Math.trunc(delta)); index += 1) {
+          anchor = shiftCalendarAnchor(this.calendarMode, anchor, direction);
+        }
+        const window = buildCalendarWindow(this.calendarMode, anchor, today);
+        this.calendarAnchor = anchor;
+        this.calendarMonth = monthStart(anchor);
+        this.selectedDate = clampDateToCalendarWindow(window, anchor);
+        this.calendarScrollTop = 0;
+        this.inlineDraft = null;
+        this.persist();
+        this.render();
+      },
+      goCalendarToday: () => {
+        const today = todayIso();
+        const window = buildCalendarWindow(this.calendarMode, today, today);
+        this.calendarAnchor = today;
+        this.calendarMonth = monthStart(today);
+        this.selectedDate = clampDateToCalendarWindow(window, today);
+        this.calendarScrollTop = 0;
+        this.inlineDraft = null;
         this.persist();
         this.render();
       },
       selectDate: (iso) => {
         if (!isValidIsoDate(iso)) return;
-        const month = monthStart(iso);
-        if (month !== this.calendarMonth) {
-          this.calendarMonth = month;
+        const window = buildCalendarWindow(this.calendarMode, this.calendarAnchor, todayIso());
+        const inFocus = iso >= window.focusStart && iso <= window.focusEnd;
+        if (!inFocus) {
+          this.calendarAnchor = iso;
+          this.calendarMonth = monthStart(iso);
           this.calendarScrollTop = 0;
         }
         this.selectedDate = iso;
@@ -695,8 +790,8 @@ export class TaskLoomView extends ItemView {
       onConfirm: async (picked) => {
         const ok = await this.plugin.setTasksDue(picked, targetDate);
         if (!ok) return false;
-        const targetMonth = monthStart(targetDate);
-        this.calendarMonth = targetMonth;
+        this.calendarAnchor = targetDate;
+        this.calendarMonth = monthStart(targetDate);
         this.selectedDate = targetDate;
         this.calendarScrollTop = 0;
         this.persist();
@@ -729,6 +824,7 @@ export class TaskLoomView extends ItemView {
         this.render();
         return;
       }
+      this.calendarAnchor = start;
       this.calendarMonth = monthStart(start);
       this.selectedDate = start;
       this.calendarScrollTop = 0;
@@ -770,6 +866,7 @@ export class TaskLoomView extends ItemView {
         if (destination.kind === 'project') {
           this.lastCreatedProject = destination.project.name;
         }
+        this.calendarAnchor = rangeStart;
         this.calendarMonth = monthStart(rangeStart);
         this.selectedDate = rangeStart;
         this.calendarScrollTop = 0;
@@ -783,8 +880,11 @@ export class TaskLoomView extends ItemView {
   private applyStaleCalendarReset(tasks: TaskNode[]): void {
     if (!this.checkRestoredCalendar) return;
     this.checkRestoredCalendar = false;
+    if (this.calendarMode !== 'month') return;
     const today = todayIso();
-    if (!isStaleCalendarMonth(this.calendarMonth, today, tasks)) return;
+    const month = monthStart(this.calendarAnchor);
+    if (!isStaleCalendarMonth(month, today, tasks)) return;
+    this.calendarAnchor = today;
     this.calendarMonth = monthStart(today);
     this.selectedDate = today;
     this.calendarScrollTop = 0;

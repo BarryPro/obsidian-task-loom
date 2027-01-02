@@ -255,6 +255,24 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
+        heading: t('日历', 'Calendar'),
+        items: [
+          {
+            name: t('日历中隐藏已完成任务', 'Hide completed tasks in calendar'),
+            desc: t(
+              '默认关闭：日历会继续显示已完成任务，方便回看一个月完成了什么。开启后月、半月、周、多日和单日视图都会隐藏已完成任务。也可以直接点日历顶部的「显示已完成」开关切换，两处状态保持一致。',
+              'Off by default: the calendar keeps showing completed tasks so you can review what got done. When on, completed tasks are hidden in month, half-month, week, multi-day and day views. The “Show completed” switch in the calendar toolbar changes the same option.',
+            ),
+            control: {
+              type: 'toggle',
+              key: 'calendarHideCompleted',
+              defaultValue: false,
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
         heading: t('四象限与回顾', 'Quadrant & review'),
         items: [
           {
@@ -440,8 +458,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
           {
             name: t('恢复默认设置', 'Restore defaults'),
             desc: t(
-              '恢复默认目录、排除列表、扫描模式、日报与 Thino、每日活跃时间、四象限判定与展示上限、触屏交互、本周分界与看板列名。不会修改任何笔记。',
-              'Restore the default folders, exclusions, scope, daily/Thino options, daily active hours, quadrant window and display limit, touch interaction, week boundary, and board labels. Notes are untouched.',
+              '恢复默认目录、排除列表、扫描模式、日报与 Thino、日历显示、每日活跃时间、四象限判定与展示上限、触屏交互、本周分界与看板列名。不会修改任何笔记。',
+              'Restore the default folders, exclusions, scope, daily/Thino options, calendar visibility, daily active hours, quadrant window and display limit, touch interaction, week boundary, and board labels. Notes are untouched.',
             ),
             render: (setting) => {
               setting.addButton((button) => {
@@ -483,6 +501,8 @@ export class TaskLoomSettingTab extends PluginSettingTab {
         return this.plugin.settings.dailyNotesThino;
       case 'dailyNotesLogseq':
         return this.plugin.settings.dailyNotesLogseq;
+      case 'calendarHideCompleted':
+        return this.plugin.settings.calendarHideCompleted;
       case 'dayPlanActiveStart':
         return this.plugin.settings.dayPlanActiveStart;
       case 'dayPlanActiveEnd':
@@ -560,6 +580,11 @@ export class TaskLoomSettingTab extends PluginSettingTab {
       case 'dailyNotesLogseq':
         await this.plugin.updateSettings({
           dailyNotesLogseq: value !== false,
+        });
+        break;
+      case 'calendarHideCompleted':
+        await this.plugin.updateSettings({
+          calendarHideCompleted: value === true,
         });
         break;
       case 'dayPlanActiveStart': {
