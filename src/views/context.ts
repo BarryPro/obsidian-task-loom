@@ -1,7 +1,13 @@
 import type { App } from 'obsidian';
 import { setIcon } from 'obsidian';
 import { boardBucketLabel } from '../board.ts';
-import { boardBucket, formatLongDate, formatShortDate } from '../dates.ts';
+import {
+  addDays,
+  boardBucket,
+  diffDays,
+  formatLongDate,
+  formatShortDate,
+} from '../dates.ts';
 import { t } from '../i18n.ts';
 import { quadrantTitle } from '../quadrant.ts';
 import type { QuadrantId } from '../quadrant.ts';
@@ -12,10 +18,12 @@ import type {
   ThisWeekMode,
 } from '../types.ts';
 import type { YearScope } from '../period.ts';
+import { taskDateRange } from './timeline-model.ts';
 import { attachTouchLongPressDrag, isTouchDragActive } from './touch-drag.ts';
 
 export const ALL_PROJECTS = '__all__';
 export const TASK_MIME = 'application/x-task-loom-task';
+export const TASK_OFFSET_MIME = 'application/x-task-loom-offset';
 
 export interface InlineCreateDraft {
   start: string;
@@ -232,6 +240,28 @@ export function canUseNativeDrag(): boolean {
   return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 }
 
+export function moveTaskToDate(
+  task: TaskNode,
+  iso: string,
+  ctx: ViewRenderContext,
+  offsetDays = 0,
+): void {
+  const range = taskDateRange(task);
+  if (range && range.start !== range.end) {
+    const duration = Math.max(0, diffDays(range.start, range.end));
+    const newStart = addDays(iso, -offsetDays);
+    const newEnd = addDays(newStart, duration);
+    if (newStart !== range.start || newEnd !== range.end) {
+      ctx.actions.setDateRange(task, newStart, newEnd);
+    }
+    return;
+  }
+  const target = addDays(iso, -offsetDays);
+  if (task.due !== target || task.start !== null) {
+    ctx.actions.setDue(task, target);
+  }
+}
+
 export function makeDraggable(
   element: HTMLElement,
   task: TaskNode,
@@ -265,9 +295,7 @@ export function makeDraggable(
       `移到「${quadrantTitle(quadrant, true)}」`,
       `Move to "${quadrantTitle(quadrant, false)}"`,
     ),
-    onDropDate: (iso) => {
-      if (task.due !== iso) ctx.actions.setDue(task, iso);
-    },
+    onDropDate: (iso) => moveTaskToDate(task, iso, ctx),
     onDropBucket: (bucket) => {
       if (bucket === currentBucket) return;
       ctx.actions.moveToBucket(task, bucket);

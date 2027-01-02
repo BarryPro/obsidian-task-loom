@@ -3,6 +3,7 @@ import test from 'node:test';
 import { formatRangeLabel } from '../src/dates.ts';
 import {
   overlapsWindow,
+  shiftDateRange,
   taskDateRange,
   timelineDays,
   timelineWeeksForWidth,
@@ -90,4 +91,16 @@ test('filters scheduled requirements by whether they overlap the visible window'
 test('formats compact range labels without leading zeros', () => {
   assert.equal(formatRangeLabel('2026-12-28', '2027-01-24', true), '12月28日 – 1月24日');
   assert.equal(formatRangeLabel('2026-12-28', '2027-01-24', false), 'Dec 28 – Jan 24');
+});
+
+test('shifts a scheduled range while keeping its duration', () => {
+  assert.deepEqual(
+    shiftDateRange({ start: '2026-12-31', due: '2027-01-02' }, '2027-01-05'),
+    { start: '2027-01-05', end: '2027-01-07' },
+  );
+  assert.deepEqual(
+    shiftDateRange({ start: null, due: '2027-01-02' }, '2027-01-09'),
+    { start: '2027-01-09', end: '2027-01-09' },
+  );
+  assert.equal(shiftDateRange({ start: null, due: null }, '2027-01-09'), null);
 });

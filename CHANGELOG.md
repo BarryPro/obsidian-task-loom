@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.23.0 — 2027-01-02
+
+- **Timeline redesign for clarity**: range bars now show the task title inside the bar (with date ranges on long spans) at stronger contrast in light and dark themes; single-day tasks show a coloured dot at the date plus the task title beside it instead of a lone dot. Labels flip to the left near the right edge, and clipped range edges render as a titled slice when only one day is visible.
+- **Row context**: the left column now shows a second line with the scheduled date or range and duration (overdue dates highlighted). The toolbar reports tasks in view and ranged tasks, week boundaries and the today column are marked in the grid, and hovering a row highlights the full timeline row.
+- **Move range bars as a whole**: dragging a range bar shifts the task while preserving its duration and grabbed offset; dropping a range task on a day cell or dragging via touch long-press also preserves the range instead of collapsing it to a single date. Edge drag handles continue to resize start/end dates.
+- **Responsive cleanup**: empty 「未排期」 panels collapse on phones and unfoldables so the timeline gets the full width; single-day labels and range bars fit cleanly on phone, foldable and narrow desktop panes. Timeline task titles keep wrapping instead of truncating.
+- Added pure helper `shiftDateRange` with unit tests; drag/resize/drawer regressions verified in Obsidian 1.16.2.
+
 ## 1.22.3 — 2027-01-02
 
 - **Touch devices use the desktop's compact density**: phone and foldable controls no longer inflate to 13.5–14.5px text with 22px checkboxes and 34–42px rows. Typography, checkboxes, row heights, chips, board cards and timeline rows now follow the same compact scale as desktop, so unfolded foldables fit as much content as the desktop view.

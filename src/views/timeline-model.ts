@@ -1,4 +1,4 @@
-import { addDays, startOfWeek } from '../dates.ts';
+import { addDays, diffDays, startOfWeek } from '../dates.ts';
 import type { TaskNode } from '../types.ts';
 
 export const TIMELINE_WEEKS = 4;
@@ -50,4 +50,14 @@ export function overlapsWindow(
   const range = taskDateRange(task);
   if (!range) return false;
   return range.start <= windowEnd && range.end >= windowStart;
+}
+
+export function shiftDateRange(
+  task: Pick<TaskNode, 'start' | 'due'>,
+  newStart: string,
+): TaskDateRange | null {
+  const range = taskDateRange(task);
+  if (!range) return null;
+  const duration = Math.max(0, diffDays(range.start, range.end));
+  return { start: newStart, end: addDays(newStart, duration) };
 }
