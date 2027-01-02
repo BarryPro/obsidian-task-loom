@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.1 — 2027-01-02
+
+- Group unscheduled requirements by project in the quarter / year backlog panel, with sticky project headers and per-project counts.
+- Keep the undated-completed list collapsed by default when it contains more than five tasks, so the review panel stays compact.
+
 ## 1.22.0 — 2027-01-02
 
 - **Quarter view redesigned around planning and review**: replaced the quadrant matrix with a three-month plan (tasks overlapping each month), project progress (done / open / completion bar / unscheduled / carried-over), a dedicated carried-over section and the completed-in-quarter review. Unscheduled requirements expand in place, and their date picker prefills the quarter start (or today when inside the quarter).

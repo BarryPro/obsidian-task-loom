@@ -396,7 +396,7 @@ export function renderReviewPanel(
       cls: 'pl-review-undated',
       attr: { 'data-review': 'undated' },
     });
-    if (summary.done.length === 0) details.open = true;
+  if (summary.done.length === 0 && summary.completedUndated.length <= 5) details.open = true;
     const summaryEl = details.createEl('summary', { cls: 'pl-review-undated-summary' });
     summaryEl.createSpan({
       text: t(
@@ -449,10 +449,33 @@ export function renderUnscheduledPanel(
     .slice()
     .sort((a, b) =>
       a.project.localeCompare(b.project, 'zh-CN') || compareTasksByDate(a, b));
-  for (const task of sorted) {
-    renderTaskRow(list, task, ctx, {
-      showProject: ctx.projectFilter === ALL_PROJECTS,
-      dateDefault: options.defaultDate,
-    });
+  if (ctx.projectFilter === ALL_PROJECTS) {
+    for (const project of orderProjects([...new Set(sorted.map((task) => task.project))], ctx)) {
+      const projectTasks = sorted.filter((task) => task.project === project);
+      const group = list.createDiv({ cls: 'pl-unscheduled-group' });
+      const head = group.createDiv({ cls: 'pl-unscheduled-group-head' });
+      createProjectDot(head, project);
+      head.createSpan({
+        cls: 'pl-unscheduled-group-name',
+        text: projectDisplayName(project, ctx.chinese),
+      });
+      head.createSpan({
+        cls: 'pl-unscheduled-group-count',
+        text: String(projectTasks.length),
+      });
+      for (const task of projectTasks) {
+        renderTaskRow(group, task, ctx, {
+          showProject: false,
+          dateDefault: options.defaultDate,
+        });
+      }
+    }
+  } else {
+    for (const task of sorted) {
+      renderTaskRow(list, task, ctx, {
+        showProject: false,
+        dateDefault: options.defaultDate,
+      });
+    }
   }
 }
